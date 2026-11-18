@@ -15,7 +15,7 @@
 # libpthread, before the release reference. It compiles package/MarbleUfs (the ShengUfs fork)
 # plus the source IOBlockStorageDevice adapter and package/MarbleSourceStorage.cpp into
 # build/marble-ufs/libMarbleUfs.a, force-loaded by the defconfig.
-"archives" = ["build-corecrypto-14.py", "build-corecrypto-14.py --namespace", "component:ArmDTPlatform", "component:ArmCpu", "build-libpthread-kernel.py", "build-marble-ufs.py", "build-fileset-release-reference.py --tree . --lto"]
+"archives" = ["build-corecrypto-14.py", "build-corecrypto-14.py --namespace", "component:ArmDTPlatform", "component:ArmCpu", "build-libpthread-kernel.py", "build-marble-ufs.py", "build-usb-log.py", "build-fileset-release-reference.py --tree . --lto"]
 "patch_series" = ["arch:patches/xnu/series", "soc:patches/xnu-12377/series", "os:patches/xnu/series", "device:patches/xnu-12377/series"]
 
 ["firmware"]
@@ -59,6 +59,7 @@
 # Ladder (see package/MarbleUfs/MARBLE.md): native-source-storage=1 native-ufs-probe=2 (GCC/HC dump),
 # =7 (SMMU state, read-only), =3 (adopt + READ(10) LBA0/GPT), =10 (GPT layout of userdata);
 # native-ufs-smmu-takeover=1 enables every SMMU write (default off; Gunyah may trap it),
+# USB log: add usblog=2 (polled CDC-ACM gadget, package/MarbleUsbLog.c) or usblog=1 (read-only USB probe); absent = off.
 # native-ufs-irq=1 the completion interrupt, native-ufs-stream=0xe0 / native-ufs-part=<name> overrides.
 "kernel_args" = ["-v", "serial=3", "debug=0x14e", "cpus=1", "kt_fixed_zones=120", "-no_slto_panic"]
 

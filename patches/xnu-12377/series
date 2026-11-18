@@ -3,3 +3,4 @@ marble-virtual-timer-only.patch
 # Source storage runtime hook (same as UniXNU-sheng's source-storage-runtime.patch):
 # weak native_source_storage_start() in bsd_init.c, defined by package/MarbleSourceStorage.cpp.
 marble-source-storage-runtime.patch
+marble-usb-log-start.patch

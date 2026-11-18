@@ -9,4 +9,7 @@ CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
 # listed in [kernel] archives. No CONFIG_XNU_NATIVE_UFS: no IOKit personality is installed;
 # the source-storage runtime patch (patches/xnu-12377/marble-source-storage-runtime.patch)
 # starts the driver from bsd_init under native-source-storage=1, as sheng's 24A446 build does.
-CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/marble-ufs/libMarbleUfs.a"
+# The polled CDC-ACM kernel-log gadget (build-usb-log.py). The weak bsd_autoconf call site
+# (patches/xnu-12377/marble-usb-log-start.patch) resolves only while this archive is linked;
+# without it, or without the usblog= boot argument, the kernel is untouched.
+CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/marble-ufs/libMarbleUfs.a -Wl,-force_load,{tree}/build/marble-usb-log/libMarbleUsbLog.a"
