@@ -5,3 +5,7 @@ CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
 CONFIG_XNU_DT_PANIC_REGION=y
 CONFIG_XNU_ARMVIRT_PLATFORM=n
 CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
+# The polled CDC-ACM kernel-log gadget (build-usb-log.py). The weak bsd_autoconf call site
+# (patches/xnu-12377/marble-usb-log-start.patch) resolves only while this archive is linked;
+# without it, or without the usblog= boot argument, the kernel is untouched.
+CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/marble-usb-log/libMarbleUsbLog.a"

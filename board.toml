@@ -11,7 +11,7 @@
 ["kernel"]
 "defconfig" = "marble_ios27_defconfig"
 "config_fragments" = ["arch:configs/common.config", "os:configs/ipados.config"]
-"archives" = ["build-corecrypto-14.py", "build-corecrypto-14.py --namespace", "component:ArmDTPlatform", "component:ArmCpu", "build-libpthread-kernel.py", "build-fileset-release-reference.py --tree . --lto"]
+"archives" = ["build-corecrypto-14.py", "build-corecrypto-14.py --namespace", "component:ArmDTPlatform", "component:ArmCpu", "build-libpthread-kernel.py", "build-usb-log.py", "build-fileset-release-reference.py --tree . --lto"]
 "patch_series" = ["arch:patches/xnu/series", "soc:patches/xnu-12377/series", "os:patches/xnu/series", "device:patches/xnu-12377/series"]
 
 ["firmware"]
@@ -50,7 +50,9 @@
 # Android's /proc/iomem (marble-pmos logs/live-android/2026-09-24/proc/iomem) shows 0xa7000000-0xdfffffff as System RAM with the same FD range reserved.
 "dram_size" = "0x80000000"
 "panic_screen" = true
-"kernel_args" = ["-v", "serial=3", "debug=0x14e", "cpus=1", "kt_fixed_zones=120", "-no_slto_panic"]
+# usblog=2: the polled CDC-ACM kernel-log gadget (package/MarbleUsbLog.c). 1 would probe the USB
+# state read-only; absent, nothing runs (the kernel_args value only matters with the archive linked).
+"kernel_args" = ["-v", "serial=3", "debug=0x14e", "cpus=1", "kt_fixed_zones=120", "-no_slto_panic", "usblog=2"]
 
 ["payload"."adt"]
 # A18 Pro, T8140 (iPhone17,1): the hex of the profile's decimal chip_id 33088.

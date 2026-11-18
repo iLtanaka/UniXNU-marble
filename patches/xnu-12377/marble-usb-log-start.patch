@@ -1,0 +1,20 @@
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1129,4 +1129,16 @@ bsd_autoconf(void)
+ 	kern_return_t result = IOKitBSDInit();
++#if (DEVELOPMENT || DEBUG)
++	/* marble: polled CDC-ACM kernel-log gadget over the DWC3 the bootloader
++	 * left running (device package MarbleUsbLog.c). The reference is weak:
++	 * nothing is called unless the device archive is linked
++	 * (CONFIG_XNU_EXTRA_LD_ARCHIVES), and marble_usb_log_probe() itself
++	 * returns unless the usblog= boot argument is set, so a default boot
++	 * is untouched. The same late probe site the offline-legacy-start
++	 * patch opened below carries the display instrument.
++	 */
++	extern void marble_usb_log_probe(void) __attribute__((weak));
++	if (marble_usb_log_probe) marble_usb_log_probe();
++#endif
+ #if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_DISPLAY) && XNU_NATIVE_LEGACY_DISPLAY
+ 	/* The original IOSurface personality requires the genuine IOBSD resource.
+ 	 * The default-off framebuffer instrument may start only after publication.
