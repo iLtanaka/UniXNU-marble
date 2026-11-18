@@ -2,4 +2,5 @@
 kind = "soc"
 name = "sm7475"
 git = "https://github.com/iLtanaka/UniXNU-sm7475-common.git"
-commit = "1a694ad1153bf659ee9fb6d458a2e87f391d56c5"
+# marble-ufs branch: UFS interrupt (GIC SPI 265) and apps-SMMU stream 0xe0 provider node.
+commit = "59e53162b83155d4e151551cef061350406f8048"

@@ -5,3 +5,8 @@ CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
 CONFIG_XNU_DT_PANIC_REGION=y
 CONFIG_XNU_ARMVIRT_PLATFORM=n
 CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
+# MarbleUfs (ShengUfs fork, read-only probe ladder): built by scripts/build-marble-ufs.py,
+# listed in [kernel] archives. No CONFIG_XNU_NATIVE_UFS: no IOKit personality is installed;
+# the source-storage runtime patch (patches/xnu-12377/marble-source-storage-runtime.patch)
+# starts the driver from bsd_init under native-source-storage=1, as sheng's 24A446 build does.
+CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/marble-ufs/libMarbleUfs.a"
