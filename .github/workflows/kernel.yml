@@ -38,6 +38,17 @@ jobs:
         run: |
           ./unixnu defconfig marble_ios27_defconfig -D ../UniXNU-marble
           ./unixnu fetch -D ../UniXNU-marble
+      - name: XnuPrelink reviewed symbols
+        # Same iPhone 24A446 kernelcache (fa07057b...) as lengcece/UniXNU-cupid. Its reviewed fixture pairs the
+        # original *_chk wrappers (corecrypto fipspost_post_integrity calls __memcpy_chk; unpaired it panics in
+        # unixnu_fileset_unmapped from 0xfffffff00ab15578, seen on marble 2026-11-30). The cupid repository has no
+        # license, so the file is fetched at a pinned commit and checked, not copied into this repository.
+        working-directory: UniXNU-dev
+        run: |
+          test -d kits/XnuPrelink/fixtures
+          curl -fsSL -o kits/XnuPrelink/fixtures/fileset-cupid-24A446-symbols.json \
+            https://raw.githubusercontent.com/lengcece/UniXNU-cupid/4b83f0c7fef1abf2588e7278b5476592b76527f4/patches/xnuprelink/fileset-cupid-24A446-symbols.json
+          echo "51c8037af1b3c9dfd2eab35ccc39a084c424debded375243654b7acda9515f15  kits/XnuPrelink/fixtures/fileset-cupid-24A446-symbols.json" | shasum -a 256 -c -
       - name: kernel
         working-directory: UniXNU-dev
         env:
