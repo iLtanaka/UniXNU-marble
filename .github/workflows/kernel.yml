@@ -24,7 +24,8 @@ jobs:
           submodules: recursive
       - name: tools
         # The kernel step uses Xcode's clang; llvm, lld and cmake are only for the EDK II package and firmware steps.
-        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install dtc
+        # llvm also gives llvm-objcopy, which scripts/build-marble-ufs.py needs for the MarbleUfs archive.
+        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install dtc llvm
       - name: source cache
         uses: actions/cache@v4
         with:
