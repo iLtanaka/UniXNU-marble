@@ -74,7 +74,14 @@ jobs:
           ./unixnu kernel -D ../UniXNU-marble 2>&1 | tee ../kernel.log
       - name: ccache stats
         if: always()
-        run: CCACHE_DIR=${{ github.workspace }}/ccache ccache -s || true
+        run: CCACHE_DIR=${{ github.workspace }}/ccache ccache -sv || true
+      - name: native segments
+        # Sizes the XnuPrelink layout has to fit (printed even when prelink rejects the kernel).
+        if: always()
+        run: |
+          for k in UniXNU-dev/out/marble/*/*/tree/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf; do
+            [ -f "$k" ] && xcrun size -m -l "$k" | grep -E '^Segment|__const|__auth' || true
+          done
       - name: ccache save
         if: always()
         uses: actions/cache/save@v4

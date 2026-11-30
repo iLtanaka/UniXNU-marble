@@ -66,6 +66,10 @@ record(KITS / 'UsbLogProbe.cpp', OUT / 'UsbLogProbe.o', 'iokit/DEVELOPMENT/IOPla
        ['-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-Wno-unnecessary-virtual-specifier',
         '-Wno-c99-designator', '-Wno-reorder-init-list', '-Wno-deprecated-enum-enum-conversion',
         '-I', str(ROOT / '.cache/xnu-work/osfmk'), '-I', str(KITS)])
+# Keep relocated const data (vtables) in __DATA: the native __DATA_CONST has no room (marble_data_const.py).
+from marble_data_const import rename as keep_out_of_data_const
+for obj in (OUT / 'MarbleUsbLog.o', OUT / 'UsbLogProbe.o'):
+    keep_out_of_data_const(obj)
 archive = OUT / 'libMarbleUsbLog.a'
 archive.unlink(missing_ok=True)
 run(['xcrun', 'ar', 'rcs', archive, OUT / 'MarbleUsbLog.o', OUT / 'UsbLogProbe.o'])

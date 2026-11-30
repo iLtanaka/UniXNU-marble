@@ -20,6 +20,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+from marble_data_const import rename as keep_out_of_data_const
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,6 +103,8 @@ OSDefineOperatorMethods(IOBlockStorageDevice)
             subprocess.run([objcopy, '--remove-section=__DATA,__mod_init_func',
                             f'--globalize-symbol=__GLOBAL__sub_I_{source.name}', output, late], check=True)
             output = late
+        # Keep relocated const data (vtables) in __DATA: the native __DATA_CONST has no room (marble_data_const.py).
+        keep_out_of_data_const(output)
         objects.append(output)
         inputs[str(source)] = build.sha(source)
     archive = out / 'libMarbleUfs.a'
