@@ -25,7 +25,7 @@ jobs:
       - name: tools
         # The kernel step uses Xcode's clang; llvm, lld and cmake are only for the EDK II package and firmware steps.
         # llvm also gives llvm-objcopy, which scripts/build-marble-ufs.py needs for the MarbleUfs archive.
-        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install dtc llvm
+        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install dtc llvm ccache
       - name: source cache
         uses: actions/cache@v4
         with:
@@ -50,14 +50,37 @@ jobs:
           curl -fsSL -o kits/XnuPrelink/fixtures/fileset-cupid-24A446-symbols.json \
             https://raw.githubusercontent.com/lengcece/UniXNU-cupid/4b83f0c7fef1abf2588e7278b5476592b76527f4/patches/xnuprelink/fileset-cupid-24A446-symbols.json
           echo "51c8037af1b3c9dfd2eab35ccc39a084c424debded375243654b7acda9515f15  kits/XnuPrelink/fixtures/fileset-cupid-24A446-symbols.json" | shasum -a 256 -c -
+      - name: ccache restore
+        # XNU's makedefs wrap every compile in $(CCACHE) (MakeInc.def: CCACHE ?=), so exporting CCACHE=ccache is enough.
+        # Saved even when the build fails, so a failed run still warms the next one.
+        uses: actions/cache/restore@v4
+        with:
+          path: ccache
+          key: ccache-${{ github.run_id }}
+          restore-keys: ccache-
       - name: kernel
         working-directory: UniXNU-dev
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          CCACHE: ccache
+          CCACHE_DIR: ${{ github.workspace }}/ccache
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_MAXSIZE: 3G
+          # The patch step rewrites sources and headers every run, so their mtimes/ctimes are always new.
+          CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime,time_macros,pch_defines
         shell: bash
         run: |
           set -o pipefail
           ./unixnu kernel -D ../UniXNU-marble 2>&1 | tee ../kernel.log
+      - name: ccache stats
+        if: always()
+        run: CCACHE_DIR=${{ github.workspace }}/ccache ccache -s || true
+      - name: ccache save
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ccache
+          key: ccache-${{ github.run_id }}
       - name: logs
         if: always()
         uses: actions/upload-artifact@v4
