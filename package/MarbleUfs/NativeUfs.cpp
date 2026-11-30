@@ -1227,7 +1227,14 @@ static IOBufferMemoryDescriptor *hostContiguous (uint32_t bytes, IOOptionBits ca
     dma->release ();
     return nullptr;
   }
-  bzero (*virt, bytes);
+  // A non-cacheable buffer (the write-combined request list) is mapped as Device memory here, where bzero's
+  // DC ZVA takes an alignment fault (marble 2026-12-01, probe=10: "Unaligned kernel data abort" in _bzero+0x48
+  // from hostContiguous, esr 0x96000061). Plain 32-bit stores work on any memory type.
+  if (cache) {
+    zero32 (*virt, bytes);
+  } else {
+    bzero (*virt, bytes);
+  }
   cacheCivac (*virt, bytes);
   return dma;
 }
