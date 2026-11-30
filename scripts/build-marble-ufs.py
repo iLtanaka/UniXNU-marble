@@ -17,10 +17,12 @@ prepared the storage headers and the kernel compile records).
 import argparse
 import importlib.util
 import json
+import hashlib
 import os
 from pathlib import Path
 import shutil
 from marble_data_const import rename as keep_out_of_data_const
+import struct
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,6 +42,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--tree', type=Path, default=ROOT)
     parser.add_argument('--device', type=Path)
+    parser.add_argument('--policy-dir', type=Path,
+                        help='OS/ and SystemOS/ signed policies (manifest.bin, trusted-key.bin, verification.json); '
+                             'default: the device scripts/policies/iphone-<version>-<build> when present')
     args = parser.parse_args()
     tree = args.tree.resolve()
     device = (args.device or Path(os.environ.get('UNIXNU_DEVICE', tree))).resolve()
@@ -55,6 +60,7 @@ def main():
     out = tree / 'build/marble-ufs'
     out.mkdir(parents=True, exist_ok=True)
     header_report = headers.prepare(storage, IOSTORAGEFAMILY_REVISION, out / 'headers')
+    verified = verified_policies(args, tree, device, out)
 
     base = out / 'IOBlockStorageDevice.cpp'
     original = (storage / 'IOBlockStorageDevice.cpp').read_text()
@@ -75,21 +81,32 @@ OSDefineOperatorMethods(IOBlockStorageDevice)
     obj = tree / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837'
     record = obj / 'iokit/DEVELOPMENT/IOPlatformExpert.cpo.json'
     cpp = json.loads(record.read_text().strip().rstrip(','))
+    # C sources (the VerifiedRoot kit and the generated anchor) take an osfmk C object's flags, as on sheng.
+    c = json.loads((obj / 'osfmk/DEVELOPMENT/startup.o.json').read_text().strip().rstrip(','))
     includes = ['-I', str(out / 'headers/include'), '-I', str(tree / '.cache/xnu-work/osfmk')]
     # NATIVE_UFS_SOURCE_API: registration and start are owned by the source runtime
     # (MarbleSourceStorage.cpp); no second IOKit personality exists for this driver.
-    # No NATIVE_VERIFIED_BLOCK here: without the signed policy bundle startRoot's
-    # validate() refuses to publish, by design (package/MarbleUfs/MARBLE.md).
+    # Without a policy directory there is no NATIVE_VERIFIED_BLOCK: startRoot's validate()
+    # refuses to publish, by design (package/MarbleUfs/MARBLE.md).
     flags = ['-DNATIVE_UFS_SOURCE_API=1']
     sources = [base, device / 'package/MarbleUfs/NativeUfs.cpp', device / 'package/MarbleSourceStorage.cpp']
+    if verified:
+        # The sheng 24A446 verified-root build: owner-key anchor, policy handoff from /chosen/memory-map RootPolicies,
+        # and the BSD root binding the offline-owner-* XNU patches query (build-sheng-source-storage.py).
+        includes += ['-I', str(ROOT / 'kits/VerifiedRoot/include')]
+        flags += ['-DNATIVE_VERIFIED_BLOCK=1', '-DNATIVE_VERIFIED_BLOCK_MULTI_POLICY=1', '-DNATIVE_VERIFIED_POLICY_HANDOFF=1']
+        sources += [device / 'package/SourceRootPolicies.cpp', device / 'package/SourceRootBinding.cpp',
+                    ROOT / 'kits/VerifiedRoot/src/verified_root.c', ROOT / 'kits/VerifiedRoot/adapters/xnu_crypto.c',
+                    verified['anchor']]
     objects, inputs = [], {}
     objcopy = shutil.which('llvm-objcopy') or '/opt/homebrew/opt/llvm/bin/llvm-objcopy'
     for source in sources:
         output = out / (source.stem + '.o')
-        command = build.compile_command(cpp, source, output, includes, flags)
+        record = c if source.suffix == '.c' else cpp
+        command = build.compile_command(record, source, output, includes, flags)
         if source == base:
             command.append('-Wno-error')
-        result = subprocess.run(command, cwd=cpp['directory'], text=True,
+        result = subprocess.run(command, cwd=record['directory'], text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         (out / (source.stem + '.command.json')).write_text(json.dumps(command, indent=2) + '\n')
         (out / (source.stem + '.log')).write_text(result.stdout)
@@ -113,9 +130,63 @@ OSDefineOperatorMethods(IOBlockStorageDevice)
     subprocess.run([ar, 'rcs', archive, *objects], check=True)
     report = dict(archive=str(archive), archive_sha256=build.sha(archive), sources=inputs,
                   headers=header_report, target=target.TRIPLE,
-                  verified_root=False, root_publication='refused without NATIVE_VERIFIED_BLOCK')
+                  verified_root=bool(verified),
+                  root_publication=('policy bundle ' + verified['bundle_sha256']) if verified else 'refused without NATIVE_VERIFIED_BLOCK',
+                  trusted_key_sha256=verified['key_sha256'] if verified else None)
     (out / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     print(archive)
+
+
+def verified_policies(args, tree, device, out):
+    """The signed OS/SystemOS policies of this profile, checked as build-sheng-source-storage.py checks them.
+
+    Returns None without a policy directory (the read-only probe build). With one, writes the "VROOTB01" bundle of the
+    544-byte signed headers (the hash tables are userdata objects, XNU_SOURCE_STORAGE_TABLES=userdata) to
+    out/root-policies.bin, which board.toml's [payload] root_policies hands to the kernel as /chosen/memory-map
+    RootPolicies, and the owner anchor to out/RootAnchor.c. Any mismatch stops the build.
+    """
+    build_id = os.environ.get('UNIXNU_IPSW_BUILD', '')
+    policies = args.policy_dir
+    if policies is None:
+        shipped = sorted((device / 'scripts/policies').glob(f'*{build_id}')) if build_id else []
+        if len(shipped) > 1:
+            raise SystemExit(f'more than one policy directory for {build_id}')
+        policies = shipped[0] if shipped else None
+    if policies is None:
+        (out / 'root-policies.bin').unlink(missing_ok=True)
+        return None
+    policies = (device / policies if not policies.is_absolute() else policies).resolve()
+    if os.environ.get('XNU_SOURCE_STORAGE_TABLES', '') != 'userdata':
+        raise SystemExit('the verified-root build needs CONFIG_XNU_SOURCE_STORAGE_TABLES="userdata" (the tables do not fit the boot image)')
+    selected = ['OS', 'SystemOS']
+    key = (policies / 'OS/trusted-key.bin').read_bytes()
+    if len(key) != 395 or any(key != (policies / f'{name}/trusted-key.bin').read_bytes() for name in selected):
+        raise SystemExit('OS and SystemOS policies must share one complete owner anchor')
+    manifests = []
+    for name, prefix in (('OS', 'UNIXNU_ROOT_OS'), ('SystemOS', 'UNIXNU_ROOT_SYSTEMOS')):
+        digest, identity = os.environ.get(prefix + '_SHA256'), os.environ.get(prefix + '_UUID')
+        if not (digest and identity):
+            raise SystemExit(f'the OS profile has no [root] {name.lower()}_image_sha256 / {name.lower()}_volume_uuid')
+        verification = json.loads((policies / name / 'verification.json').read_text())
+        if (not verification['real_c_signature_and_block_verification'] or verification['image_sha256'] != digest or
+                verification['volume_uuid'].upper() != identity.upper() or
+                verification['trusted_key_sha256'] != hashlib.sha256(key).hexdigest()):
+            raise SystemExit(f'{name}: require complete verification of the actual {build_id} image')
+        header = policies / name / 'manifest.header.bin'
+        data = header.read_bytes() if header.is_file() else (policies / name / 'manifest.bin').read_bytes()[:544]
+        if len(data) != 544 or data[56:88].hex() != digest:
+            raise SystemExit(f'{name}: policy header does not describe the selected image')
+        manifests.append(data)
+    cursor = 32 + 16 * len(manifests)
+    table = bytearray()
+    for data in manifests:
+        table += struct.pack('<QQ', cursor, len(data))
+        cursor += len(data)
+    bundle = struct.pack('<8sQQQ', b'VROOTB01', 1, len(manifests), cursor) + table + b''.join(manifests)
+    (out / 'root-policies.bin').write_bytes(bundle)
+    anchor = out / 'RootAnchor.c'
+    anchor.write_text('#include <stdint.h>\nconst uint8_t verified_root_key[395] = {' + ','.join(str(b) for b in key) + '};\n')
+    return dict(anchor=anchor, bundle_sha256=hashlib.sha256(bundle).hexdigest(), key_sha256=hashlib.sha256(key).hexdigest())
 
 
 if __name__ == '__main__':
