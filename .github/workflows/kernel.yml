@@ -62,7 +62,8 @@ jobs:
         working-directory: UniXNU-dev
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          CCACHE: ccache
+          # tools/ccache-mj: XNU passes -MJ (compile records) on every compile, which ccache does not support.
+          CCACHE: ${{ github.workspace }}/UniXNU-marble/tools/ccache-mj
           CCACHE_DIR: ${{ github.workspace }}/ccache
           CCACHE_BASEDIR: ${{ github.workspace }}
           CCACHE_MAXSIZE: 3G
