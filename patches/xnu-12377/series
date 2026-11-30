@@ -4,3 +4,5 @@ marble-virtual-timer-only.patch
 # weak native_source_storage_start() in bsd_init.c, defined by package/MarbleSourceStorage.cpp.
 marble-source-storage-runtime.patch
 marble-usb-log-start.patch
+# Publishes _unixnu_kernel_stack_shift for the reviewed AMFI site in the 24A446 XnuPrelink fixtures.
+marble-kernel-stack-shift.patch
