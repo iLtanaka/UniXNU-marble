@@ -69,6 +69,9 @@ jobs:
           path: ccache
           key: ccache-${{ github.run_id }}
           restore-keys: ccache-
+      - name: ccache zero stats
+        # The restored cache carries the counters of earlier runs; zero them so the stats step shows this run only.
+        run: CCACHE_DIR=${{ github.workspace }}/ccache ccache -z || true
       - name: kernel
         working-directory: UniXNU-dev
         env:
