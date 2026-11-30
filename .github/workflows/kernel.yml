@@ -5,13 +5,19 @@ name: kernel
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        # macos-26 (arm64) jobs were not acquired twice on 2026-11-30 (capacity); another image can be picked per run.
+        description: runner label
+        default: macos-26
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   kernel:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
