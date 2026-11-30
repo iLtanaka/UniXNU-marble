@@ -61,7 +61,9 @@
 # native-ufs-smmu-takeover=1 enables every SMMU write (default off; Gunyah may trap it),
 # USB log: add usblog=2 (polled CDC-ACM gadget, package/MarbleUsbLog.c) or usblog=1 (read-only USB probe); absent = off.
 # native-ufs-irq=1 the completion interrupt, native-ufs-stream=0xe0 / native-ufs-part=<name> overrides.
-"kernel_args" = ["-v", "serial=3", "debug=0x14e", "cpus=1", "kt_fixed_zones=120", "-no_slto_panic"]
+# use_contiguous_hint=0: the 4 KiB kernel trips arm_vm_init.c:1107 (ARM_PTE_HINT assert, seen on marble 2026-12-01 with kernel 8a5ec5d0;
+# same assert and switch as UniXNU vermeer-qusno1).
+"kernel_args" = ["-v", "serial=3", "debug=0x14e", "cpus=1", "use_contiguous_hint=0", "kt_fixed_zones=120", "-no_slto_panic"]
 
 ["payload"."adt"]
 # A18 Pro, T8140 (iPhone17,1): the hex of the profile's decimal chip_id 33088.
