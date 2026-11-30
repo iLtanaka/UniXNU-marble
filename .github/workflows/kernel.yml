@@ -50,6 +50,17 @@ jobs:
           curl -fsSL -o kits/XnuPrelink/fixtures/fileset-cupid-24A446-symbols.json \
             https://raw.githubusercontent.com/lengcece/UniXNU-cupid/4b83f0c7fef1abf2588e7278b5476592b76527f4/patches/xnuprelink/fileset-cupid-24A446-symbols.json
           echo "51c8037af1b3c9dfd2eab35ccc39a084c424debded375243654b7acda9515f15  kits/XnuPrelink/fixtures/fileset-cupid-24A446-symbols.json" | shasum -a 256 -c -
+      - name: release reference restore
+        # build-fileset-release-reference.py (the 12.5 min RELEASE+LTO XNU build) reuses its output when its recorded inputs
+        # match: patched XNU source, SDK, compiler, corecrypto/libpthread/ArmDT/ArmCpu archives. The board archives
+        # (MarbleUfs, USB log) are not inputs, so driver-only changes skip it. A stale file is rebuilt, never used.
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            UniXNU-dev/out/marble/iphone-27.0.1-24A446/marble_ios27/tree/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf
+            UniXNU-dev/out/marble/iphone-27.0.1-24A446/marble_ios27/tree/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.json
+          key: relref-${{ github.run_id }}
+          restore-keys: relref-
       - name: ccache restore
         # XNU's makedefs wrap every compile in $(CCACHE) (MakeInc.def: CCACHE ?=), so exporting CCACHE=ccache is enough.
         # Saved even when the build fails, so a failed run still warms the next one.
@@ -87,6 +98,15 @@ jobs:
           for k in UniXNU-dev/out/marble/*/*/tree/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf; do
             [ -f "$k" ] && xcrun size -m -l "$k" | grep -E '^Segment|__const|__auth' || true
           done
+      - name: release reference save
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            UniXNU-dev/out/marble/iphone-27.0.1-24A446/marble_ios27/tree/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf
+            UniXNU-dev/out/marble/iphone-27.0.1-24A446/marble_ios27/tree/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.json
+          key: relref-${{ github.run_id }}
       - name: ccache save
         if: always()
         uses: actions/cache/save@v4
