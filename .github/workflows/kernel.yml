@@ -67,6 +67,7 @@ jobs:
           CCACHE_DIR: ${{ github.workspace }}/ccache
           CCACHE_BASEDIR: ${{ github.workspace }}
           CCACHE_MAXSIZE: 3G
+          CCACHE_LOGFILE: ${{ github.workspace }}/ccache.log
           # The patch step rewrites sources and headers every run, so their mtimes/ctimes are always new.
           CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime,time_macros,pch_defines
         shell: bash
@@ -75,7 +76,10 @@ jobs:
           ./unixnu kernel -D ../UniXNU-marble 2>&1 | tee ../kernel.log
       - name: ccache stats
         if: always()
-        run: CCACHE_DIR=${{ github.workspace }}/ccache ccache -sv || true
+        run: |
+          CCACHE_DIR=${{ github.workspace }}/ccache ccache -sv || true
+          # Which options ccache rejects (counted, first 20).
+          grep -ho 'Compiler option [^ ]* is unsupported' ccache.log 2>/dev/null | sort | uniq -c | sort -rn | head -20 || true
       - name: native segments
         # Sizes the XnuPrelink layout has to fit (printed even when prelink rejects the kernel).
         if: always()

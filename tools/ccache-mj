@@ -43,6 +43,13 @@ def main():
                 if kept[position] not in ('-MD', '-MMD', '-MP'):
                     recorded.append(kept[position])
                 position += 1
+            if not output and '-c' in recorded:
+                # XNU's C rule compiles without -o (the object lands in the cwd under the source's stem). clang's own
+                # record names it explicitly, and the record readers swap the -o value for their own output path:
+                # without it build-libpthread-kernel.py's recompile overwrote the kernel object and its .o was missing
+                # (CI run 46515816029).
+                output = os.path.splitext(os.path.basename(sources[0]))[0] + '.o'
+                recorded += ['-o', output]
             record = dict(directory=os.getcwd(), file=sources[0], output=output, arguments=[compiler, *recorded])
             with open(record_path, 'w') as handle:
                 handle.write(json.dumps(record) + ',\n')
