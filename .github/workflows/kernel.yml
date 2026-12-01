@@ -142,7 +142,9 @@ jobs:
         with:
           name: kernel-log
           retention-days: 3
-          path: kernel.log
+          path: |
+            kernel.log
+            UniXNU-dev/out/marble/*/*/logs/*.log
       - name: kernel image
         uses: actions/upload-artifact@v4
         with:

@@ -1,16 +1,15 @@
 diff --git a/osfmk/kern/exception.c b/osfmk/kern/exception.c
 --- a/osfmk/kern/exception.c
 +++ b/osfmk/kern/exception.c
-@@ -89,6 +89,8 @@
+@@ -89,6 +89,7 @@
  
  #include <vm/vm_map_xnu.h>
  #include <vm/vm_map.h>
 +#include <vm/vm_shared_region_xnu.h>
-+#include <kern/thread_kernel_state.h>
  #include <sys/reason.h>
  #include <security/mac_mach_internal.h>
  #include <string.h>
-@@ -1077,6 +1079,115 @@
+@@ -1077,6 +1078,116 @@
  }
  #endif /* __arm64__ */
  
@@ -69,7 +68,8 @@ diff --git a/osfmk/kern/exception.c b/osfmk/kern/exception.c
 +		t[n].kfp = t[n].klr = t[n].ktop = t[n].klow = 0;
 +		if (thread != current_thread() && thread->machine.kstackptr != NULL) {
 +			/* Switched-out thread: its kernel callee-saved context sits at the top of its kernel stack. */
-+			arm_kernel_saved_state_t *ks = &((thread_kernel_state_t)thread->machine.kstackptr)->machine.ss;
++			/* struct thread_kernel_state: machine (arm_kernel_context_t, ss first) is its first member. */
++			const arm_kernel_saved_state_t *ks = (const arm_kernel_saved_state_t *)thread->machine.kstackptr;
 +			t[n].ktop = (uint64_t)thread->machine.kstackptr;
 +			t[n].klow = (uint64_t)thread->kernel_stack;
 +			t[n].kfp = ks->fp;
@@ -95,7 +95,7 @@ diff --git a/osfmk/kern/exception.c b/osfmk/kern/exception.c
 +			uint64_t kfp = t[i].kfp, low = t[i].klow;
 +			printf("marble-kbt pid %d T%d klr=0x%llx\n", pid, i, (t[i].klr & 0x00007fffffffffffULL) | kmask);
 +			for (int f = 0; f < 20 && kfp >= low && kfp + 16 <= t[i].ktop && (kfp & 7) == 0; f++) {
-+				const uint64_t *frame = (const uint64_t *)kfp;
++				const uint64_t *frame = (const uint64_t *)(uintptr_t)kfp;
 +				printf("marble-kbt pid %d T%d #%d ret=0x%llx\n", pid, i, f, (frame[1] & 0x00007fffffffffffULL) | kmask);
 +				if (frame[0] <= kfp) {
 +					break;
