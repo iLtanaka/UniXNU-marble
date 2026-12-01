@@ -81,6 +81,12 @@
 "owned_memory_size" = "0x100000000"
 "root_match_volume_uuid" = "C3A4D926-411E-4365-9855-1B66A5CE0263"
 
+["adt"."defaults"."u32"]
+# marble runs XNU at EL1 under Gunyah (a real hypervisor), and no ApplePMGRNub exists: vmm-present = 1 tells AMFI not to
+# wait for one ("AMFI: No PMGR" otherwise; payload.py refuses native-ufs-root=1 without it or the sheng PMGR stand-in).
+# Same property as UniXNU vermeer-qusno1.
+"vmm-present" = 1
+
 ["bootimg"."image"]
 # Android boot image v0: MiLacy/UniXNU-marble measured that the fastboot boot path on marble does not reliably load a v4 ramdisk.
 # The kernel lands at 0x80008000, the payload at 0xA8000000-0xB2000000 (above the PIL reservation at 0x85200000, below the
