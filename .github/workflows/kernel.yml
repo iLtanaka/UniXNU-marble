@@ -60,6 +60,9 @@ jobs:
           curl -fsSL -o kits/XnuPrelink/fixtures/fileset-cupid-24A446-symbols.json \
             https://raw.githubusercontent.com/lengcece/UniXNU-cupid/4b83f0c7fef1abf2588e7278b5476592b76527f4/patches/xnuprelink/fileset-cupid-24A446-symbols.json
           echo "51c8037af1b3c9dfd2eab35ccc39a084c424debded375243654b7acda9515f15  kits/XnuPrelink/fixtures/fileset-cupid-24A446-symbols.json" | shasum -a 256 -c -
+          # marble's own reviewed pairs for the same kernelcache (functions the cupid fixture leaves unmapped: Sandbox
+          # proc_get_syscall_filter_mask panicked in unixnu_fileset_unmapped on 2026-12-02); fixtures with the same pin merge.
+          cp ../UniXNU-marble/patches/xnuprelink/fileset-marble-24A446-symbols.json kits/XnuPrelink/fixtures/
       - name: release reference restore
         # build-fileset-release-reference.py (the 12.5 min RELEASE+LTO XNU build) reuses its output when its recorded inputs
         # match: patched XNU source, SDK, compiler, corecrypto/libpthread/ArmDT/ArmCpu archives. The board archives

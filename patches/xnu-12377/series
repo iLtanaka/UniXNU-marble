@@ -6,3 +6,5 @@ marble-source-storage-runtime.patch
 marble-usb-log-start.patch
 # Publishes _unixnu_kernel_stack_shift for the reviewed AMFI site in the 24A446 XnuPrelink fixtures.
 marble-kernel-stack-shift.patch
+# iOS 27 userland bring-up from UniXNU-sheng (spawn ABI, 47-bit user VA, launchd exception dump).
+marble-ios27-bringup.patch

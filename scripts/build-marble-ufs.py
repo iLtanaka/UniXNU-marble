@@ -100,6 +100,12 @@ OSDefineOperatorMethods(IOBlockStorageDevice)
         sources += [device / 'package/SourceRootPolicies.cpp', device / 'package/SourceRootBinding.cpp',
                     ROOT / 'kits/VerifiedRoot/src/verified_root.c', ROOT / 'kits/VerifiedRoot/adapters/xnu_crypto.c',
                     verified['anchor']]
+    if os.environ.get('XNU_NATIVE_RAM_BLOCK') == '1':
+        # CONFIG_XNU_NATIVE_RAM_BLOCK: the RAM disk that carries the Data seed (UniXNU drivers/RamBlock), registered late
+        # with the source storage classes as on sheng (build-sheng-source-storage.py). Persistence stays off unless
+        # data-persist is set (MarbleUfs native_ufs_store_mode).
+        flags.append('-DMARBLE_RAM_BLOCK=1')
+        sources.append(ROOT / 'drivers/RamBlock/NativeRamBlock.cpp')
     objects, inputs = [], {}
     objcopy = shutil.which('llvm-objcopy') or '/opt/homebrew/opt/llvm/bin/llvm-objcopy'
     for source in sources:
@@ -115,7 +121,7 @@ OSDefineOperatorMethods(IOBlockStorageDevice)
         if result.returncode:
             raise SystemExit(result.stdout[-6000:])
         target.check_object(output.read_bytes(), source.name)
-        if source.name in ('IOBlockStorageDevice.cpp', 'NativeUfs.cpp'):
+        if source.name in ('IOBlockStorageDevice.cpp', 'NativeUfs.cpp', 'NativeRamBlock.cpp'):
             # Late registration: MarbleSourceStorage.cpp calls these after the original
             # kext metaclass exists; a normal __mod_init_func would run too early.
             late = output.with_suffix('.late.o')

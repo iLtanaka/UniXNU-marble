@@ -15,6 +15,7 @@
 #include <mach/kmod.h>
 #include <pexpert/pexpert.h>
 #include <IOKit/IOLib.h>
+#include <IOKit/IODeviceTreeSupport.h>
 
 extern kmod_info_t g_kernel_kmod_info;
 // The deferred static constructors of the source archive's late-registered objects
@@ -22,6 +23,32 @@ extern kmod_info_t g_kernel_kmod_info;
 extern "C" void source_storage_base_init(void) __asm__("__GLOBAL__sub_I_IOBlockStorageDevice.cpp");
 extern "C" void source_storage_ufs_init(void) __asm__("__GLOBAL__sub_I_NativeUfs.cpp");
 extern "C" IOService *native_ufs_source_create(void);
+#if defined(MARBLE_RAM_BLOCK) && MARBLE_RAM_BLOCK
+// UniXNU drivers/RamBlock: the Data seed disk (build-marble-ufs.py adds it with CONFIG_XNU_NATIVE_RAM_BLOCK).
+extern "C" void source_storage_ram_init(void) __asm__("__GLOBAL__sub_I_NativeRamBlock.cpp");
+// RamBlock weak-imports the loader-memory release of the macOS profile (payload-addon-release.patch), which this
+// iOS kernel does not carry; the static kernel link cannot leave it undefined. false = keep the seed pages
+// (only consulted with boot-payload-release=1).
+extern "C" __attribute__((weak, visibility("hidden"))) bool ml_static_mfree_prepare(vm_offset_t, vm_size_t) { return false; }
+// marble-ios27-bringup.patch (from sheng) references these weakly; sheng defines them in BootLog.c and BootWatchdogPolicy.c.
+// The kernel's static link needs a definition: no log writer (bsd_init skips its wait), no launchd job policy.
+extern "C" __attribute__((weak, visibility("hidden"))) volatile uint32_t boot_log_rounds = 0;
+extern "C" __attribute__((weak, visibility("hidden"))) int sheng_boot_watchdog_policy(void *, uint64_t) { return 0; }
+
+// The Data seed the loader placed in /chosen/memory-map (as sheng SourceStorage.cpp start_data_disk).
+static void start_data_disk(IOService *provider)
+{
+    IORegistryEntry *map = IORegistryEntry::fromPath("/chosen/memory-map", gIODTPlane);
+    const bool seed = map && (map->getProperty("PackedRAMDisk") || map->getProperty("RAMDisk"));
+    OSSafeReleaseNULL(map);
+    if (!seed) return;
+    IOService *disk = OSDynamicCast(IOService, OSMetaClass::allocClassWithName("NativeRamBlock"));
+    if (!disk) panic("MarbleSourceStorage: cannot allocate the Data disk");
+    const char *step = !disk->init() ? "init" : !disk->attach(provider) ? "attach" : !disk->start(provider) ? "start" : nullptr;
+    if (step) panic("MarbleSourceStorage: Data disk %s failed", step);
+    printf("MarbleSourceStorage: Data disk started\n");
+}
+#endif
 #if defined(NATIVE_VERIFIED_BLOCK) && NATIVE_VERIFIED_BLOCK
 // package/SourceRootPolicies.cpp: copies and authenticates the /chosen/memory-map RootPolicies bundle.
 extern "C" bool native_source_root_policies_load(void);
@@ -74,6 +101,9 @@ extern "C" void native_source_storage_start(void)
     if (!handle) panic("MarbleSourceStorage: cannot begin class registration");
     source_storage_base_init();
     source_storage_ufs_init();
+#if defined(MARBLE_RAM_BLOCK) && MARBLE_RAM_BLOCK
+    source_storage_ram_init();
+#endif
     status = OSMetaClass::postModLoad(handle);
     if (status != kOSReturnSuccess)
         panic("MarbleSourceStorage: class registration failed %x", status);
@@ -89,4 +119,7 @@ extern "C" void native_source_storage_start(void)
         panic("MarbleSourceStorage: UFS %s failed (root step %u: %s)", step, native_ufs_root_step,
               native_ufs_root_failure ? native_ufs_root_failure : "no reason recorded");
     printf("MarbleSourceStorage: UFS started through public IOStorageFamily interface\n");
+#if defined(MARBLE_RAM_BLOCK) && MARBLE_RAM_BLOCK
+    start_data_disk(provider);
+#endif
 }

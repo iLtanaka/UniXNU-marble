@@ -1,0 +1,59 @@
+{
+ "inputs": {
+  "kernelcache_sha256": "fa07057bf34f33af1ec26681ad0c87c13e5aaa548a300740eddb0e92876e5f95",
+  "entry": "com.apple.kernel"
+ },
+ "functions": [
+  {
+   "original": "0xfffffff00ac20880",
+   "original_size": 140,
+   "original_sha256": "e54771629d65498f627e64abfc9938f6c6e4d86062da80bb880052884e2d3d26",
+   "native_symbol": "_task_reference_external",
+   "evidence": "Retargeted from the iPad 24A446 fixture (original 0xfffffe000ad8f628): same nearest symbolicator anchor and offset in both kernelcaches, masked-instruction similarity 0.17 (size 140 vs 144). iPad evidence: Follows task_deallocate_grp as in task_ref.c: NULL check, task_require (the proc that precedes the task must be in zone 0x1a), then an atomic increment of the task refcount (+0x10) with the os_ref overflow check, which is task_reference_external without reference groups. No symbol in the original image; CoreAnalyticsFamily, IOGPUFamily, IOHIDFamily, IOReportFamily and IOSurface call it (kext task_reference)."
+  },
+  {
+   "original": "0xfffffff00ac9033c",
+   "original_size": 144,
+   "original_sha256": "d94bc6374125c24af3605a9e733d5f264fdb0187481b265fab3c2cb203febbc0",
+   "native_symbol": "_vm_kernel_addrhide",
+   "evidence": "Retargeted from the iPad 24A446 fixture (original 0xfffffe000ae013bc): same nearest symbolicator anchor and offset in both kernelcaches, masked-instruction similarity 0.14 (size 144 vs 140). iPad evidence: Strips the PAC bits, applies the slid/permuted address ranges and returns the hidden address through the out pointer; osfmk/vm/vm_kern.c vm_kernel_addrhide. Ported from 0xfffffe000a8a9560: identical masked instruction shape and strings."
+  },
+  {
+   "original": "0xfffffff00b09d494",
+   "original_size": 16,
+   "original_sha256": "032ea573b15cf68c86914eacb5f1f523b2c9e799467781618e55fce918bed526",
+   "native_symbol": "_get_aiotask",
+   "evidence": "Retargeted from the iPad 24A446 fixture (original 0xfffffe000b221130): same nearest symbolicator anchor and offset in both kernelcaches, masked-instruction similarity 1.00 (size 16 vs 16). iPad evidence: BTI; MRS TPIDR_EL1; LDR x0,[x8,#0x708]; RET. The RELEASE reference _get_aiotask has the same thread-relative accessor with its source-layout offset 0x6b8. Source bsd/kern/kern_aio.c returns current_uthread()->uu_aio_task; IOMediaBSDClient.cpp DKR_GET_TASK calls get_aiotask then falls back to current_task. Previous verified mapping and retained IOStorageFamily import agree on this identity. Resolve the native accessor by symbol; do not copy the original thread offset."
+  },
+  {
+   "original": "0xfffffff00b0e4f2c",
+   "original_size": 232,
+   "original_sha256": "989757634825b887141301b1ddef6f5552ae9ee2df6989b1b362681a6b1e1dc7",
+   "native_symbol": "_proc_get_syscall_filter_mask",
+   "evidence": "Retargeted from the iPad 24A446 fixture (original 0xfffffe000b26a158): same nearest symbolicator anchor and offset in both kernelcaches, masked-instruction similarity 0.15 (size 232 vs 236). iPad evidence: Switch on which (0, 1, 2) as in kern_proc.c: 0 returns the proc_ro syscall filter mask after the proc_ro zone and back-pointer checks, 1 and 2 tail-call mac_task_get_mach_filter_mask and mac_task_get_kobj_filter_mask on the task that follows the proc (only when the proc has one), other values return NULL. No symbol in the original image, so the matcher left it unpaired; Sandbox's proc_notify_exec_complete hook called the stub."
+  },
+  {
+   "original": "0xfffffff00b11adb0",
+   "original_size": 8,
+   "original_sha256": "224d4df0836ae187285a713f6eab38d506f106d5205135a58ab1548d5684fce9",
+   "native_symbol": "_garbage_collect_provisioning_profiles",
+   "evidence": "Retargeted from the iPad 24A446 fixture (original 0xfffffe000b2a0590): same nearest symbolicator anchor and offset in both kernelcaches, masked-instruction similarity 1.00 (size 8 vs 8). iPad evidence: 8-byte function right after complete_security_boot_mode (paired) in kern_codesigning.c source order; blacktop symbolicator signatures name the same address. Source: bsd/kern/kern_codesigning.c garbage_collect_provisioning_profiles."
+  },
+  {
+   "original": "0xfffffff00b11b6ec",
+   "original_size": 236,
+   "original_sha256": "64b850f3efe47508450e74ae0ff9b53830638e158e7047a486e3ffa031fe916e",
+   "native_symbol": "_csm_resolve_os_entitlements_from_proc",
+   "evidence": "Retargeted from the iPad 24A446 fixture (original 0xfffffe000b2a0ecc): same nearest symbolicator anchor and offset in both kernelcaches, masked-instruction similarity 0.12 (size 236 vs 240). iPad evidence: Returns KERN_NOT_SUPPORTED (0x2e) when the monitor is disabled, else proc_require, proc task, its pmap and the monitor entitlements; native without a monitor returns KERN_NOT_SUPPORTED."
+  },
+  {
+   "original": "0xfffffff00b2581dc",
+   "original_size": 172,
+   "original_sha256": "1f40347ba961d532d8575e8f9b32d5eb89f80fbe604b09695fb793c9de33275e",
+   "native_symbol": "__ZN12OSDictionary14iterateObjectsEU13block_pointerFbPK8OSSymbolP8OSObjectE",
+   "evidence": "Retargeted from the iPad 24A446 fixture (original 0xfffffe000b3df984): same nearest symbolicator anchor and offset in both kernelcaches, masked-instruction similarity 0.34 (size 172 vs 212). iPad evidence: After the OSDictionary setObject overloads as in OSDictionary.cpp: walks count (+0x14) key/value pairs calling the block (invoke at +0x10) and stops on a true return or an updateStamp change, which is iterateObjects(block) with the refcon variant inlined. Sandbox, IOHIDFamily, IOSurface and IOAVFamily call it."
+  }
+ ],
+ "data": [],
+ "sites": []
+}

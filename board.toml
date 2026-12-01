@@ -22,7 +22,7 @@
 # libpthread, before the release reference. It compiles package/MarbleUfs (the ShengUfs fork)
 # plus the source IOBlockStorageDevice adapter and package/MarbleSourceStorage.cpp into
 # build/marble-ufs/libMarbleUfs.a, force-loaded by the defconfig.
-"archives" = ["build-corecrypto-14.py", "build-corecrypto-14.py --namespace", "component:ArmDTPlatform", "component:ArmCpu", "build-libpthread-kernel.py", "build-marble-ufs.py", "build-usb-log.py", "build-fileset-release-reference.py --tree . --lto"]
+"archives" = ["build-corecrypto-14.py", "build-corecrypto-14.py --namespace", "component:ArmDTPlatform", "component:ArmCpu", "build-libpthread-kernel.py", "component:RamBlock", "build-marble-ufs.py", "build-usb-log.py", "build-fileset-release-reference.py --tree . --lto"]
 "patch_series" = ["arch:patches/xnu/series", "soc:patches/xnu-12377/series", "os:patches/xnu/series", "device:patches/xnu-12377/series"]
 
 ["firmware"]
@@ -42,7 +42,7 @@
 "include_dirs" = ["soc:dts"]
 
 ["components"]
-"include" = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot", "VerifiedRoot"]
+"include" = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot", "VerifiedRoot", "RamBlock"]
 
 ["package"]
 "unixnu" = "../UniXNU-dev"
@@ -80,6 +80,9 @@
 "chip_id" = "8140"
 "owned_memory_size" = "0x100000000"
 "root_match_volume_uuid" = "C3A4D926-411E-4365-9855-1B66A5CE0263"
+# The Data seed (data-seed.yml) is a packed DBRDISK1 image: RamBlock unpacks it (PackedRAMDisk). No persistent store yet,
+# so /chosen/ephemeral-storage = 1 and Data starts fresh every boot.
+"packed_data_ramdisk" = true
 
 ["adt"."chosen"."u32"]
 # SM7475 has no CTRR: kernel text stays writable by hardware, which XNU must be told (iBoot writes this on Apple SoCs).

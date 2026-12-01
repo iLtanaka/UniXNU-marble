@@ -1,0 +1,24 @@
+# marble iOS 27, stage 1 of the owner-verified UFS root: marble_ios27_defconfig plus the verified OS root.
+# scripts/build-marble-ufs.py builds MarbleUfs with NATIVE_VERIFIED_BLOCK when CONFIG_XNU_SOURCE_STORAGE is set, from the
+# signed headers in scripts/policies/iphone-27.0.1-24A446 (owner key: the user's, generated 2026-12-01; private key not in git).
+# The block hash tables are userdata objects (OS.vroot, SystemOS.vroot) of the rootfs2 image, not boot-image data.
+# Not yet: the SystemOS cryptex mount, boot manifest and the writable Data volume (sheng_ipados27_defconfig's
+# OWNER_CACHE_*, OWNER_BOOT_MANIFEST, OWNER_UNION_SYSTEMOS, NATIVE_RAM_BLOCK, OWNER_DATA_*): later stages.
+CONFIG_XNU_BUILD_ARCHIVES=y
+CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
+CONFIG_XNU_DT_PANIC_REGION=y
+CONFIG_XNU_ARMVIRT_PLATFORM=n
+CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
+CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/marble-ufs/libMarbleUfs.a -Wl,-force_load,{tree}/build/marble-usb-log/libMarbleUsbLog.a"
+# The boot image carries the signed policy headers; their hash tables are userdata objects.
+CONFIG_XNU_SOURCE_STORAGE_TABLES="userdata"
+# Owner-verified UFS windows from the source storage archive authorize the mounted root.
+CONFIG_XNU_SOURCE_STORAGE=y
+CONFIG_XNU_OWNER_ROOT_AUDIT=y
+CONFIG_XNU_OWNER_ROOT_TRUST=y
+# System stage (as sheng_ipados27_defconfig, without the Data RAM disk): owner boot manifest
+# (/sbin/mount needs boot-manifest-hash), SystemOS cryptex mount + startup, SystemOS union on /.
+CONFIG_XNU_OWNER_BOOT_MANIFEST=y
+CONFIG_XNU_OWNER_CACHE_MOUNT=y
+CONFIG_XNU_OWNER_CACHE_STARTUP=y
+CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
