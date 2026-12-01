@@ -140,7 +140,18 @@ void native_legacy_surface_rejected(uint64_t width,uint64_t height,uint32_t form
     native_legacy_rej_surface[4]=stride;native_legacy_rej_surface[5]=allocation;native_legacy_rej_surface[6]=bytes;
 }
 // The display's request layout (rectangles, masks, options, dimensions, surfaces); the iPadOS 17 one when the display has none.
-extern "C" const unsigned native_legacy_request_layout[6] __attribute__((weak_import));
+// The kernel's static link takes no undefined weak imports. These weak definitions stand in for what a full board links:
+// - native_legacy_request_layout (GopFramebuffer's own definition wins when its object exports it): only the rejection report reads it;
+//   the values are sheng's iOS 17 fallback.
+// - The Adreno driver's fence queries and the GPU trace ring: no GPU on this CPU-copy stage. The fences report an idle GPU (nothing
+//   submitted, everything retired, known), so a swap's GPU-write wait completes at once instead of waiting for a fence that never moves.
+extern "C" __attribute__((weak)) const unsigned native_legacy_request_layout[6] = {17, 81, 792, 804, 816, 2624};
+extern "C" __attribute__((weak)) bool native_adreno_fences(uint32_t *submitted, uint32_t *retired)
+{ if (submitted) *submitted = 0; if (retired) *retired = 0; return true; }
+extern "C" __attribute__((weak)) bool native_adreno_fences_detail(uint32_t *submitted, uint32_t *retired, uint32_t *)
+{ if (submitted) *submitted = 0; if (retired) *retired = 0; return true; }
+extern "C" __attribute__((weak)) int native_gpu_trace_enabled(void) { return 0; }
+extern "C" __attribute__((weak)) void native_gpu_trace_record(uint32_t, uint32_t, const uint64_t *, uint32_t) {}
 static void recordRejectedSwap(unsigned reason,const void *request,const void *surface) {
     const unsigned char *bytes=reinterpret_cast<const unsigned char *>(request);
     if(!bytes)return;
