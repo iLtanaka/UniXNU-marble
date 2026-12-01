@@ -95,7 +95,7 @@ OSDefineOperatorMethods(IOBlockStorageDevice)
         # and the BSD root binding the offline-owner-* XNU patches query (build-sheng-source-storage.py).
         # VerifiedBlockPolicy.h is vendored beside NativeUfs.cpp (from UniXNU drivers/VirtioMmioBlock: including that
         # component would require building its archive).
-        includes += ['-I', str(ROOT / 'kits/VerifiedRoot/include')]
+        includes += ['-I', str(ROOT / 'kits/VerifiedRoot/include'), '-I', str(device / 'package/MarbleUfs')]
         flags += ['-DNATIVE_VERIFIED_BLOCK=1', '-DNATIVE_VERIFIED_BLOCK_MULTI_POLICY=1', '-DNATIVE_VERIFIED_POLICY_HANDOFF=1']
         sources += [device / 'package/SourceRootPolicies.cpp', device / 'package/SourceRootBinding.cpp',
                     ROOT / 'kits/VerifiedRoot/src/verified_root.c', ROOT / 'kits/VerifiedRoot/adapters/xnu_crypto.c',
