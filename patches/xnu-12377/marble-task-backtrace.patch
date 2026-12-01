@@ -1,0 +1,104 @@
+diff --git a/osfmk/kern/exception.c b/osfmk/kern/exception.c
+--- a/osfmk/kern/exception.c
++++ b/osfmk/kern/exception.c
+@@ -89,6 +89,7 @@
+ 
+ #include <vm/vm_map_xnu.h>
+ #include <vm/vm_map.h>
++#include <vm/vm_shared_region_xnu.h>
+ #include <sys/reason.h>
+ #include <security/mac_mach_internal.h>
+ #include <string.h>
+@@ -1077,6 +1078,92 @@
+ }
+ #endif /* __arm64__ */
+ 
++#if __arm64__
++/*
++ * marble: user backtraces of every thread of one process, for the USB log (display bring-up: where backboardd waits before its
++ * first frame). Other tasks' threads are not running on the caller's CPU while it holds the task lock; their saved user state
++ * (upcb) is what they will resume with. The frame chain is read from the task's own map. slide = the shared cache's slide,
++ * base = its base address, so frames can be symbolized against the cache.
++ */
++void marble_dump_pid_backtraces(int pid, int maxthreads);
++void
++marble_dump_pid_backtraces(int pid, int maxthreads)
++{
++	struct {
++		uint64_t tid, pc, lr, fp, sp;
++		int state;
++	} t[24];
++	int n = 0;
++	task_t task = TASK_NULL, it;
++	boolean_t found = FALSE;
++	uint64_t slide = 0, base = 0;
++
++	if (maxthreads <= 0 || maxthreads > 24) {
++		maxthreads = 24;
++	}
++	lck_mtx_lock(&tasks_threads_lock);
++	queue_iterate(&tasks, it, task_t, tasks) {
++		if (task_pid(it) == pid) {
++			task_reference(it);
++			task = it;
++			found = TRUE;
++			break;
++		}
++	}
++	lck_mtx_unlock(&tasks_threads_lock);
++	if (!found) {
++		printf("marble-ubt pid %d: no task\n", pid);
++		return;
++	}
++	vm_map_t map = get_task_map_reference(task);
++	task_lock(task);
++	if (task->shared_region != NULL) {
++		slide = task->shared_region->sr_slide;
++		base = task->shared_region->sr_base_address;
++	}
++	thread_t thread;
++	queue_iterate(&task->threads, thread, thread_t, task_threads) {
++		if (n >= maxthreads) {
++			break;
++		}
++		arm_saved_state_t *ss = thread->machine.upcb;
++		t[n].tid = thread_tid(thread);
++		t[n].state = thread->state;
++		if (ss != NULL) {
++			t[n].pc = get_saved_state_pc(ss);
++			t[n].lr = get_saved_state_lr(ss);
++			t[n].fp = get_saved_state_fp(ss);
++			t[n].sp = get_saved_state_sp(ss);
++		} else {
++			t[n].pc = t[n].lr = t[n].fp = t[n].sp = 0;
++		}
++		n++;
++	}
++	task_unlock(task);
++	printf("marble-ubt pid %d: %d threads slide=0x%llx base=0x%llx\n", pid, n, slide, base);
++	for (int i = 0; i < n; i++) {
++		printf("marble-ubt pid %d T%d tid=%llu state=%x pc=0x%llx lr=0x%llx sp=0x%llx\n", pid, i, t[i].tid, t[i].state,
++		    t[i].pc & 0x00007fffffffffffULL, t[i].lr & 0x00007fffffffffffULL, t[i].sp);
++		uint64_t fp = t[i].fp;
++		for (int f = 0; f < 24 && map != VM_MAP_NULL && fp != 0 && (fp & 7) == 0; f++) {
++			uint64_t frame[2];
++			if (vm_map_read_user(map, (vm_map_address_t)fp, frame, sizeof(frame)) != KERN_SUCCESS) {
++				break;
++			}
++			printf("marble-ubt pid %d T%d #%d ret=0x%llx\n", pid, i, f, frame[1] & 0x00007fffffffffffULL);
++			if (frame[0] <= fp) {
++				break;
++			}
++			fp = frame[0];
++		}
++	}
++	if (map != VM_MAP_NULL) {
++		vm_map_deallocate(map);
++	}
++	task_deallocate(task);
++}
++#endif /* __arm64__ */
++
+ kern_return_t
+ bsd_exception(
+ 	exception_type_t        exception,

@@ -533,6 +533,7 @@ void native_legacy_display_probe(void) {
 }
 // Marble: periodic display report for the USB log. This board has no boot-progress banner, so the swap counters above are
 // otherwise never seen. marble-fb-report=<seconds> (default 5, 0 = off); 180 reports at most.
+extern "C" void marble_dump_pid_backtraces(int pid,int maxthreads);
 static thread_call_t reportCall;
 static unsigned reportPeriod=5,reportRounds,reportSwapsSeen;
 static char reportBuffer[1600];
@@ -571,6 +572,11 @@ static void reportDisplay(thread_call_param_t,thread_call_param_t) {
         reportSwapsSeen=swapEventCount;
         native_legacy_swap_timeline(reportBuffer,sizeof reportBuffer);
         printf("marble-fb: R%u timeline\n%s",r,reportBuffer);
+    }
+    // While the display client has presented nothing, dump its user stacks every 30 s (10 times at most): where it waits.
+    static unsigned stackDumps;
+    if(native_legacy_client_pid>0 && !native_legacy_swap_validation_calls && r%6==0 && stackDumps<10) {
+        ++stackDumps;marble_dump_pid_backtraces(native_legacy_client_pid,24);
     }
     if(r<180)reportArm();
 }

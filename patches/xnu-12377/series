@@ -10,3 +10,5 @@ marble-kernel-stack-shift.patch
 marble-ios27-bringup.patch
 # From UniXNU-sheng (BSD-2-Clause-Patent): dyld pager releases its source page before peeking the other 4K parts (4K-kernel deadlock); must follow the bring-up patch.
 vmwait-dyld-pager-source-release.patch
+# marble: marble_dump_pid_backtraces(pid) for the display report (user stacks of the display client).
+marble-task-backtrace.patch
