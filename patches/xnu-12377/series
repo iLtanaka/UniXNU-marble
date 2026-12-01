@@ -8,3 +8,5 @@ marble-usb-log-start.patch
 marble-kernel-stack-shift.patch
 # iOS 27 userland bring-up from UniXNU-sheng (spawn ABI, 47-bit user VA, launchd exception dump).
 marble-ios27-bringup.patch
+# From UniXNU-sheng (BSD-2-Clause-Patent): dyld pager releases its source page before peeking the other 4K parts (4K-kernel deadlock); must follow the bring-up patch.
+vmwait-dyld-pager-source-release.patch
