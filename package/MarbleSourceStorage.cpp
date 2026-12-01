@@ -26,6 +26,10 @@ extern "C" IOService *native_ufs_source_create(void);
 #if defined(MARBLE_RAM_BLOCK) && MARBLE_RAM_BLOCK
 // UniXNU drivers/RamBlock: the Data seed disk (build-marble-ufs.py adds it with CONFIG_XNU_NATIVE_RAM_BLOCK).
 extern "C" void source_storage_ram_init(void) __asm__("__GLOBAL__sub_I_NativeRamBlock.cpp");
+// RamBlock weak-imports the loader-memory release of the macOS profile (payload-addon-release.patch), which this
+// iOS kernel does not carry; the static kernel link cannot leave it undefined. false = keep the seed pages
+// (only consulted with boot-payload-release=1).
+extern "C" __attribute__((weak, visibility("hidden"))) bool ml_static_mfree_prepare(vm_offset_t, vm_size_t) { return false; }
 
 // The Data seed the loader placed in /chosen/memory-map (as sheng SourceStorage.cpp start_data_disk).
 static void start_data_disk(IOService *provider)
