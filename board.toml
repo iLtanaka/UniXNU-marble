@@ -81,6 +81,11 @@
 "owned_memory_size" = "0x100000000"
 "root_match_volume_uuid" = "C3A4D926-411E-4365-9855-1B66A5CE0263"
 
+["adt"."chosen"."u32"]
+# SM7475 has no CTRR: kernel text stays writable by hardware, which XNU must be told (iBoot writes this on Apple SoCs).
+# Without it ml_unsafe_kernel_text() asserts in bsd_init -> sdt_init (machine_routines.c:3382, root boot 3).
+"kernel-ctrr-to-be-enabled" = 0
+
 ["adt"."defaults"."u32"]
 # marble runs XNU at EL1 under Gunyah (a real hypervisor), and no ApplePMGRNub exists: vmm-present = 1 tells AMFI not to
 # wait for one ("AMFI: No PMGR" otherwise; payload.py refuses native-ufs-root=1 without it or the sheng PMGR stand-in).
