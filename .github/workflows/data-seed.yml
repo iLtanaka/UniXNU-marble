@@ -1,0 +1,81 @@
+name: data-seed
+
+# First-install APFS Data seed (data.dbr) for the RAM-backed Data volume, made from the 24A446 OS image's /private/var by
+# UniXNU-dev scripts/make-data-seed.py. It needs macOS hdiutil and root, which is why it runs here and not on the Linux host.
+# The seed is installation state: download the artifact once and keep it; a new run is a different installation (new UUID).
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: runner label
+        default: macos-26
+        type: string
+      gib:
+        description: Data container size in GiB (sparse; only changed pages cost RAM without a persistent store)
+        default: '8'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  seed:
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: UniXNU-marble
+      - uses: actions/checkout@v4
+        with:
+          repository: iLtanaka/UniXNU-dev
+          path: UniXNU-dev
+          submodules: recursive
+      - name: tools
+        # blacktop ipsw fetches the AEA key; macOS /usr/bin/aea decrypts (UniXNU-dev scripts/unixnu/ipsw.py decrypt_aea).
+        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install blacktop/tap/ipsw dtc
+      - name: resolve
+        working-directory: UniXNU-dev
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./unixnu defconfig marble_ios27_system_defconfig -D ../UniXNU-marble
+      - name: OS image
+        working-directory: UniXNU-dev
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          ./unixnu ipsw fetch OS -D ../UniXNU-marble | tee os-fetch.txt
+          aea=$(grep -E '^/.*\.dmg\.aea$' os-fetch.txt | tail -1)
+          test -n "$aea"
+          python3 - "$aea" <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, 'scripts')
+          from unixnu.ipsw import decrypt_aea
+          plain = decrypt_aea(Path(sys.argv[1]))
+          print(plain)
+          open('os-plain.txt', 'w').write(str(plain))
+          PY
+          shasum -a 256 "$(cat os-plain.txt)"
+      - name: seed
+        working-directory: UniXNU-dev
+        env:
+          GIB: ${{ inputs.gib || '8' }}
+        run: |
+          mkdir -p ../seed
+          mount=$(mktemp -d)
+          # The decrypted OS image is a raw APFS container (no UDIF header).
+          hdiutil attach -readonly -nobrowse -owners on -imagekey diskimage-class=CRawDiskImage -mountpoint "$mount" "$(cat os-plain.txt)"
+          sudo python3 scripts/make-data-seed.py "$mount" ../seed/data.dbr --gib "$GIB" --build 24A446 --skip-setup
+          hdiutil detach "$mount"
+          sudo chown "$(id -u)" ../seed/data.dbr
+          ls -la ../seed; shasum -a 256 ../seed/data.dbr | tee ../seed/data.dbr.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: data-seed-24A446
+          retention-days: 30
+          if-no-files-found: error
+          path: |
+            seed/data.dbr
+            seed/data.dbr.sha256
