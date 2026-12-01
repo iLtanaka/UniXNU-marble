@@ -575,8 +575,11 @@ static void reportDisplay(thread_call_param_t,thread_call_param_t) {
     }
     // While the display client has presented nothing, dump its user stacks every 30 s (10 times at most): where it waits.
     static unsigned stackDumps;
-    if(native_legacy_client_pid>0 && !native_legacy_swap_validation_calls && r%6==0 && stackDumps<10) {
-        ++stackDumps;marble_dump_pid_backtraces(native_legacy_client_pid,24);
+    // marble-ubt-pid=<pid> names the process instead (the last display client is not necessarily the compositor: on marble it was
+    // thermalmonitord; backboardd was pid 65 on every boot so far).
+    int ubtPid=native_legacy_client_pid;PE_parse_boot_argn("marble-ubt-pid",&ubtPid,sizeof(ubtPid));
+    if(ubtPid>0 && !native_legacy_swap_validation_calls && r%6==0 && stackDumps<10) {
+        ++stackDumps;marble_dump_pid_backtraces(ubtPid,24);
     }
     if(r<180)reportArm();
 }
