@@ -1,0 +1,35 @@
+# marble iOS 27, first display stage: marble_ios27_data_defconfig plus GopFramebuffer's owned
+# IOMobileFramebufferLegacy backend in CPU copy mode. CoreAnimation's CPU renderer draws into the ABL continuous-splash
+# framebuffer (1080x2400 BGRA at 0xB8000000, stride = width*4). No GPU, no DPU register programming, no SMMU display
+# window: the swaps are copied surface -> boot framebuffer by NativeLegacyDisplay.cpp's copy path.
+#
+# CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y makes scripts/build-xnu-4k-baseline.sh force-load
+# build/native-legacy-display/libNativeLegacyDisplay.late.a and qualify its build-report.json; the archive itself is built
+# by scripts/build-gop-legacy-display-27.py, listed in board.toml [kernel].archives, against the iPhone17,1 24A446 class
+# fixture scripts/legacy-display-24A446.json. The boot image must also carry the offline-legacy-* arguments in
+# package/MarbleDisplay/BOOTARGS.md; without them the probe exits at its boot-arg checkpoints.
+CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y
+# Inherited from marble_ios27_data_defconfig (unchanged) --------------------------------------------------------------
+CONFIG_XNU_BUILD_ARCHIVES=y
+CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
+CONFIG_XNU_DT_PANIC_REGION=y
+CONFIG_XNU_ARMVIRT_PLATFORM=n
+CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
+CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/marble-ufs/libMarbleUfs.a -Wl,-force_load,{tree}/build/marble-usb-log/libMarbleUsbLog.a"
+# The boot image carries the signed policy headers; their hash tables are userdata objects.
+CONFIG_XNU_SOURCE_STORAGE_TABLES="userdata"
+# Owner-verified UFS windows from the source storage archive authorize the mounted root.
+CONFIG_XNU_SOURCE_STORAGE=y
+CONFIG_XNU_OWNER_ROOT_AUDIT=y
+CONFIG_XNU_OWNER_ROOT_TRUST=y
+# Owner boot manifest (/sbin/mount needs boot-manifest-hash), SystemOS cryptex mount + startup, SystemOS union on /.
+CONFIG_XNU_OWNER_BOOT_MANIFEST=y
+CONFIG_XNU_OWNER_CACHE_MOUNT=y
+CONFIG_XNU_OWNER_CACHE_STARTUP=y
+CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
+# Writable Data volume from the RAM-disk seed (data-seed.yml run 46580094304, data.dbr sha256 d235613d…,
+# 8 GiB container, kept on the host at /home/tatsuki/unixnu-build/data-seed/data-24A446.dbr, not in git).
+# MarbleSourceStorage starts UniXNU RamBlock; persistence to UFS stays off (no data-persist).
+CONFIG_XNU_NATIVE_RAM_BLOCK=y
+CONFIG_XNU_OWNER_DATA_MOUNT=y
+CONFIG_XNU_OWNER_DATA_VOLUME_UUID="5D272486-88AE-47E5-A393-30FCCB5B8E11"
