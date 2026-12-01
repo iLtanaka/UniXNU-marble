@@ -94,6 +94,11 @@
 # wait for one ("AMFI: No PMGR" otherwise; payload.py refuses native-ufs-root=1 without it or the sheng PMGR stand-in).
 # Same property as UniXNU vermeer-qusno1.
 "vmm-present" = 1
+# No sleep path on this board (sheng sets the same).
+"sleep-disabled" = 1
+# CONFIG_VNODES=1024 clips desiredvnodes to 1024 and vnode jetsam then kills daemons; XNU reads this before it clips:
+# memory/64K + 1024 for the owned 4 GiB (sheng: 78848 for 4864 MiB).
+"kern.maxvnodes" = 66560
 
 ["bootimg"."image"]
 # Android boot image v0: MiLacy/UniXNU-marble measured that the fastboot boot path on marble does not reliably load a v4 ramdisk.
