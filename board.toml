@@ -8,6 +8,13 @@
 "soc_source" = "sm7475"
 "os_profile" = "iphone-27.0.1-24A446"
 
+["userdata"]
+# The iOS root goes to rootfs2 (sda36, GPT name "rootfs2"; the user's choice 2026-12-01, userdata/Android untouched): boot with
+# native-ufs-part=rootfs2. Read live from Android sysfs 2026-12-01: start 442611712 x 512 B, size 52428800 x 512 B (25 GiB).
+"first_lba" = 55326464
+"last_lba" = 61880063
+"lba_bytes" = 4096
+
 ["kernel"]
 "defconfig" = "marble_ios27_defconfig"
 "config_fragments" = ["arch:configs/common.config", "os:configs/ipados.config"]
