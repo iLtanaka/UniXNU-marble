@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Start the source-built MarbleUfs adapter after the original storage family loads.
 // Modeled on UniXNU-sheng package/SourceStorage.cpp, reduced to its registration core:
-// no policy bundle (this board has no NATIVE_VERIFIED_BLOCK build yet), no Data
-// RAM disk, no BootLog, no benchmark, no BootReset. The hook that calls
+// the policy bundle only in NATIVE_VERIFIED_BLOCK builds, no Data RAM disk, no BootLog, no benchmark, no BootReset. The hook that calls
 // native_source_storage_start is patches/xnu-12377/marble-source-storage-runtime.patch
 // (bsd_init.c, weak import), the same hook sheng uses.
 //
@@ -23,6 +22,10 @@ extern kmod_info_t g_kernel_kmod_info;
 extern "C" void source_storage_base_init(void) __asm__("__GLOBAL__sub_I_IOBlockStorageDevice.cpp");
 extern "C" void source_storage_ufs_init(void) __asm__("__GLOBAL__sub_I_NativeUfs.cpp");
 extern "C" IOService *native_ufs_source_create(void);
+#if defined(NATIVE_VERIFIED_BLOCK) && NATIVE_VERIFIED_BLOCK
+// package/SourceRootPolicies.cpp: copies and authenticates the /chosen/memory-map RootPolicies bundle.
+extern "C" bool native_source_root_policies_load(void);
+#endif
 // NativeUfs records how far root start got and the last soft-failure reason.
 extern "C" volatile uint32_t native_ufs_root_step;
 extern "C" const char *volatile native_ufs_root_failure;
@@ -58,6 +61,15 @@ extern "C" void native_source_storage_start(void)
     if (!storageParent || storageParent->getClassSize() != sizeof(IOBlockStorageDevice))
         panic("MarbleSourceStorage: original base layout %u differs from source %lu",
               storageParent ? storageParent->getClassSize() : 0, sizeof(IOBlockStorageDevice));
+#if defined(NATIVE_VERIFIED_BLOCK) && NATIVE_VERIFIED_BLOCK
+    // As sheng SourceStorage.cpp: authenticate the policies before registering hardware-facing
+    // classes (NativeUfs selects a window's policy from them), and load APFS for the root mount.
+    if (!native_source_root_policies_load())
+        panic("MarbleSourceStorage: root policy handoff or authentication failed");
+    status = OSKextLoadKextWithIdentifier("com.apple.filesystems.apfs");
+    if (status != kOSReturnSuccess)
+        panic("MarbleSourceStorage: APFS load failed %x", status);
+#endif
     void *handle = OSMetaClass::preModLoad(g_kernel_kmod_info.name);
     if (!handle) panic("MarbleSourceStorage: cannot begin class registration");
     source_storage_base_init();
