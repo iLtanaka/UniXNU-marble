@@ -22,7 +22,7 @@
 # libpthread, before the release reference. It compiles package/MarbleUfs (the ShengUfs fork)
 # plus the source IOBlockStorageDevice adapter and package/MarbleSourceStorage.cpp into
 # build/marble-ufs/libMarbleUfs.a, force-loaded by the defconfig.
-"archives" = ["build-corecrypto-14.py", "build-corecrypto-14.py --namespace", "component:ArmDTPlatform", "component:ArmCpu", "build-libpthread-kernel.py", "build-marble-ufs.py", "build-usb-log.py", "build-fileset-release-reference.py --tree . --lto"]
+"archives" = ["build-corecrypto-14.py", "build-corecrypto-14.py --namespace", "component:ArmDTPlatform", "component:ArmCpu", "build-libpthread-kernel.py", "component:RamBlock", "build-marble-ufs.py", "build-usb-log.py", "build-fileset-release-reference.py --tree . --lto"]
 "patch_series" = ["arch:patches/xnu/series", "soc:patches/xnu-12377/series", "os:patches/xnu/series", "device:patches/xnu-12377/series"]
 
 ["firmware"]
@@ -42,7 +42,7 @@
 "include_dirs" = ["soc:dts"]
 
 ["components"]
-"include" = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot", "VerifiedRoot"]
+"include" = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot", "VerifiedRoot", "RamBlock"]
 
 ["package"]
 "unixnu" = "../UniXNU-dev"
