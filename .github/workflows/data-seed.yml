@@ -64,6 +64,7 @@ jobs:
           GIB: ${{ inputs.gib || '8' }}
         run: |
           mkdir -p ../seed build   # seed-data-grow.py keeps its scratch under UniXNU-dev/build
+          python3 ../UniXNU-marble/tools/patch-seed-grow.py scripts/seed-data-grow.py
           mount=$(mktemp -d)
           # The decrypted OS image is a raw APFS container (no UDIF header).
           hdiutil attach -readonly -nobrowse -owners on -imagekey diskimage-class=CRawDiskImage -mountpoint "$mount" "$(cat os-plain.txt)"
