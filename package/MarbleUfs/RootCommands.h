@@ -121,7 +121,10 @@ static IOReturn hostIssue (const UfsSlot &slot, uint32_t direction, uint32_t dat
   gRootDiagnostic.sense = 0;
   uint8_t *utrd = slot.utrd;
   uint64_t ucdPhys = slot.ucdPhys;
-  uint32_t *words = reinterpret_cast<uint32_t *> (utrd);
+  // volatile: the descriptor may sit in the write-combined list page (hostSlotsUpgrade), which faults on unaligned
+  // accesses. Plain stores let clang merge words[1] and words[2] into one 8-byte stur at offset 4 (marble 2026-12-01:
+  // "Unaligned kernel data abort" at hostIssue+0x160 from hostNop, esr 0x96000061). Each field is one 32-bit store.
+  volatile uint32_t *words = reinterpret_cast<volatile uint32_t *> (utrd);
   for (unsigned index = 0; index < 8; index++) {
     words[index] = 0;
   }
