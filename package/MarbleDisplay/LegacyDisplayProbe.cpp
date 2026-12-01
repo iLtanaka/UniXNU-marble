@@ -27,7 +27,8 @@ static IOService *activeLegacyDisplay;
 // Keep one diagnostic mapping alive until reboot, even after backend stop.
 // The pulse is permanently closed before any system-frame copy.
 static IOMemoryMap *diagnosticAnchorMapping;
-extern "C" int boot_progress_pulse_anchor(uintptr_t,uint64_t,unsigned,unsigned,unsigned) __attribute__((weak_import));
+// Marble: no boot-progress pulse in this kernel; null pointers keep the probe paths and avoid chained imports.
+static int (*boot_progress_pulse_anchor)(uintptr_t,uint64_t,unsigned,unsigned,unsigned);
 static IORegistryEntry *unitScaleChosen;
 static bool unitScaleAdded,unitRotationAdded;
 static void finishUnitScalePolicy(bool keep) {
@@ -79,9 +80,9 @@ volatile int native_legacy_client_pid,native_legacy_client_status=-1;
 volatile uint64_t native_legacy_client_task,native_legacy_client_object;
 char native_legacy_client_class[64];
 extern kern_return_t OSKextLoadKextWithIdentifier(const char *);
-extern int boot_progress_prepare_scanout(void) __attribute__((weak_import));
-extern void boot_progress_cancel_scanout(void) __attribute__((weak_import));
-extern void boot_progress_stage(const char *) __attribute__((weak_import));
+static int (*boot_progress_prepare_scanout)(void);
+static void (*boot_progress_cancel_scanout)(void);
+static void (*boot_progress_stage)(const char *);
 volatile uint32_t native_legacy_prepare_calls,native_legacy_prepare_reason,native_legacy_prepare_attempts;
 volatile uint32_t native_legacy_prepare_failures,native_legacy_prepare_retried,native_legacy_prepare_max_attempts;
 volatile uint64_t native_legacy_prepare_wait_us;
@@ -145,13 +146,13 @@ void native_legacy_surface_rejected(uint64_t width,uint64_t height,uint32_t form
 //   the values are sheng's iOS 17 fallback.
 // - The Adreno driver's fence queries and the GPU trace ring: no GPU on this CPU-copy stage. The fences report an idle GPU (nothing
 //   submitted, everything retired, known), so a swap's GPU-write wait completes at once instead of waiting for a fence that never moves.
-extern "C" __attribute__((weak)) const unsigned native_legacy_request_layout[6] = {17, 81, 792, 804, 816, 2624};
-extern "C" __attribute__((weak)) bool native_adreno_fences(uint32_t *submitted, uint32_t *retired)
+extern "C" __attribute__((weak, visibility("hidden"))) const unsigned native_legacy_request_layout[6] = {17, 81, 792, 804, 816, 2624};
+extern "C" __attribute__((weak, visibility("hidden"))) bool native_adreno_fences(uint32_t *submitted, uint32_t *retired)
 { if (submitted) *submitted = 0; if (retired) *retired = 0; return true; }
-extern "C" __attribute__((weak)) bool native_adreno_fences_detail(uint32_t *submitted, uint32_t *retired, uint32_t *)
+extern "C" __attribute__((weak, visibility("hidden"))) bool native_adreno_fences_detail(uint32_t *submitted, uint32_t *retired, uint32_t *)
 { if (submitted) *submitted = 0; if (retired) *retired = 0; return true; }
-extern "C" __attribute__((weak)) int native_gpu_trace_enabled(void) { return 0; }
-extern "C" __attribute__((weak)) void native_gpu_trace_record(uint32_t, uint32_t, const uint64_t *, uint32_t) {}
+extern "C" __attribute__((weak, visibility("hidden"))) int native_gpu_trace_enabled(void) { return 0; }
+extern "C" __attribute__((weak, visibility("hidden"))) void native_gpu_trace_record(uint32_t, uint32_t, const uint64_t *, uint32_t) {}
 static void recordRejectedSwap(unsigned reason,const void *request,const void *surface) {
     const unsigned char *bytes=reinterpret_cast<const unsigned char *>(request);
     if(!bytes)return;
@@ -250,7 +251,7 @@ void native_legacy_vsync_observed(unsigned event,unsigned hz) {
     }
 }
 // What the compositor presents and where each frame goes (NativeLegacyDisplay.cpp native_legacy_formats).
-extern "C" volatile uint32_t native_legacy_formats[10] __attribute__((weak_import));
+extern "C" __attribute__((weak, visibility("hidden"))) volatile uint32_t native_legacy_formats[10] = {};
 // The scanout report: the prepare counters, the refresh tick (sent stays 0 while no client asks for vsync messages: the macOS render server
 // paces itself with its own display timer at the published refresh interval), then the formats: swaps accepted as BGRA/compressed BGRA/half
 // float, refused for their format with the last such format, and the frames' paths: fetched by the display pipes, copied by the GPU client
