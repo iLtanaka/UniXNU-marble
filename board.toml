@@ -42,7 +42,7 @@
 "include_dirs" = ["soc:dts"]
 
 ["components"]
-"include" = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot", "VerifiedRoot"]
+"include" = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot", "VerifiedRoot", "VirtioMmioBlock"]
 
 ["package"]
 "unixnu" = "../UniXNU-dev"

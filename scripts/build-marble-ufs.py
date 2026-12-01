@@ -93,7 +93,8 @@ OSDefineOperatorMethods(IOBlockStorageDevice)
     if verified:
         # The sheng 24A446 verified-root build: owner-key anchor, policy handoff from /chosen/memory-map RootPolicies,
         # and the BSD root binding the offline-owner-* XNU patches query (build-sheng-source-storage.py).
-        includes += ['-I', str(ROOT / 'kits/VerifiedRoot/include')]
+        # VerifiedBlockPolicy.h lives with the VirtioMmioBlock driver (sources only; that driver is not built here).
+        includes += ['-I', str(ROOT / 'kits/VerifiedRoot/include'), '-I', str(ROOT / 'drivers/VirtioMmioBlock')]
         flags += ['-DNATIVE_VERIFIED_BLOCK=1', '-DNATIVE_VERIFIED_BLOCK_MULTI_POLICY=1', '-DNATIVE_VERIFIED_POLICY_HANDOFF=1']
         sources += [device / 'package/SourceRootPolicies.cpp', device / 'package/SourceRootBinding.cpp',
                     ROOT / 'kits/VerifiedRoot/src/verified_root.c', ROOT / 'kits/VerifiedRoot/adapters/xnu_crypto.c',
