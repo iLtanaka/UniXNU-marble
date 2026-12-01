@@ -14,6 +14,8 @@
 #include <libkern/c++/OSData.h>
 #include <kern/task.h>
 #include <kern/thread.h>
+#include <kern/thread_call.h>
+#include <kern/clock.h>
 #include <sys/proc.h>
 #include <pexpert/pexpert.h>
 #include <mach/kmod.h>
@@ -529,6 +531,55 @@ void native_legacy_display_probe(void) {
     native_legacy_stage=7;display->release();native_legacy_released=1;native_legacy_stage=8;
     native_legacy_display_checkpoint();
 }
+// Marble: periodic display report for the USB log. This board has no boot-progress banner, so the swap counters above are
+// otherwise never seen. marble-fb-report=<seconds> (default 5, 0 = off); 180 reports at most.
+static thread_call_t reportCall;
+static unsigned reportPeriod=5,reportRounds,reportSwapsSeen;
+static char reportBuffer[1600];
+static void reportArm(void) {
+    uint64_t deadline;clock_interval_to_deadline(reportPeriod,NSEC_PER_SEC,&deadline);
+    thread_call_enter_delayed(reportCall,deadline);
+}
+static void reportDisplay(thread_call_param_t,thread_call_param_t) {
+    const unsigned r=++reportRounds;
+    native_legacy_prepare_report(reportBuffer,sizeof reportBuffer);
+    printf("marble-fb: R%u %s\n",r,reportBuffer);
+    printf("marble-fb: R%u client pid=%d type=%u st=%x calls=%u %s | swaps val=%u ok=%u rej=%u last=%u/%u | xfer=%u st=%x copies=%llu | "
+           "retire=%u gen=%u/%u frames=%u | pm %u/%x calls=%u cb=%u | gpufb=%u frames=%u\n",r,
+        native_legacy_client_pid,native_legacy_client_type,(unsigned)native_legacy_client_status,native_legacy_client_calls,native_legacy_client_class,
+        native_legacy_swap_validation_calls,native_legacy_swap_accepted_count,native_legacy_swap_rejected_count,
+        native_legacy_swap_validation_result,native_legacy_swap_validation_reason,
+        native_legacy_transfer_calls,(unsigned)native_legacy_transfer_status,(unsigned long long)native_legacy_copy_n,
+        native_legacy_retirement_calls,native_legacy_retired_generation,native_legacy_presented_generation,native_legacy_retired_frames,
+        native_legacy_pm_stage,(unsigned)native_legacy_pm_status,native_legacy_pm_calls,native_legacy_pm_callbacks,
+        native_legacy_gpu_fallbacks,native_legacy_frame_count);
+    if(native_legacy_swap_rejected_count)
+        printf("marble-fb: R%u rej reason=%u class=%s size=%ux%u rect0=%u,%u,%u,%u rect1=%u,%u,%u,%u state=%x,%x,%x opt=%x,%x,%x "
+               "surf=%llx,%llx surface %llux%llu fmt=%08llx planes=%llu stride=%llu alloc=%llu\n",r,
+            native_legacy_rej_reason,native_legacy_rej_class,native_legacy_rej_size[0],native_legacy_rej_size[1],
+            native_legacy_rej_rects[0][0],native_legacy_rej_rects[0][1],native_legacy_rej_rects[0][2],native_legacy_rej_rects[0][3],
+            native_legacy_rej_rects[1][0],native_legacy_rej_rects[1][1],native_legacy_rej_rects[1][2],native_legacy_rej_rects[1][3],
+            native_legacy_rej_state[0],native_legacy_rej_state[1],native_legacy_rej_state[2],
+            native_legacy_rej_options[0],native_legacy_rej_options[1],native_legacy_rej_options[2],
+            (unsigned long long)native_legacy_rej_surfaces[0],(unsigned long long)native_legacy_rej_surfaces[1],
+            (unsigned long long)native_legacy_rej_surface[0],(unsigned long long)native_legacy_rej_surface[1],
+            (unsigned long long)native_legacy_rej_surface[2],(unsigned long long)native_legacy_rej_surface[3],
+            (unsigned long long)native_legacy_rej_surface[4],(unsigned long long)native_legacy_rej_surface[5]);
+    native_legacy_state_words(reportBuffer,sizeof reportBuffer);
+    printf("marble-fb: R%u %s\n",r,reportBuffer);
+    if(swapEventCount!=reportSwapsSeen) {
+        reportSwapsSeen=swapEventCount;
+        native_legacy_swap_timeline(reportBuffer,sizeof reportBuffer);
+        printf("marble-fb: R%u timeline\n%s",r,reportBuffer);
+    }
+    if(r<180)reportArm();
+}
+static void reportStart(void) {
+    PE_parse_boot_argn("marble-fb-report",&reportPeriod,sizeof(reportPeriod));
+    if(!reportPeriod || reportCall)return;
+    reportCall=thread_call_allocate(reportDisplay,nullptr);
+    if(reportCall)reportArm();
+}
 void native_legacy_display_late_probe(void);
 // The late probe runs at the end of bsd_autoconf (offline-legacy-start.patch): the IOSurface service exists by then, so the
 // display object allocated by the early probe (offline-legacy-register=1) can be attached to its firmware framebuffer nub and
@@ -594,6 +645,7 @@ void native_legacy_display_late_probe(void) {
                 if(attached){native_legacy_stage=5;started=display->start(nub);native_legacy_start_result=started;}
                 if(started && phase==4) {
                     activeLegacyDisplay=display;native_legacy_stage=10;
+                    reportStart();
                     finishUnitScalePolicy(true);
                     OSSafeReleaseNULL(displayTreeParent);
                     native_legacy_display_checkpoint();return;
