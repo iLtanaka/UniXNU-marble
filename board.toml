@@ -54,6 +54,9 @@
 # Android's /proc/iomem (marble-pmos logs/live-android/2026-09-24/proc/iomem) shows 0xa7000000-0xdfffffff as System RAM with the same FD range reserved.
 "dram_size" = "0x80000000"
 "panic_screen" = true
+# Signed OS/SystemOS policy headers (VROOTB01), handed to the kernel as /chosen/memory-map RootPolicies. Committed and
+# deterministic; scripts/build-marble-ufs.py regenerates it in the root defconfig and requires the same bytes.
+"root_policies" = "{tree}/scripts/policies/iphone-27.0.1-24A446/root-policies.bin"
 # UFS stays off by default: nothing starts unless native-source-storage=1 is added here,
 # and even then the MarbleUfs probe ladder runs only with native-ufs-probe=N / native-ufs-root=1.
 # Ladder (see package/MarbleUfs/MARBLE.md): native-source-storage=1 native-ufs-probe=2 (GCC/HC dump),

@@ -11,6 +11,10 @@ on:
         description: runner label
         default: macos-26
         type: string
+      defconfig:
+        description: device defconfig
+        default: marble_ios27_defconfig
+        type: string
 
 permissions:
   contents: read
@@ -43,7 +47,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          ./unixnu defconfig marble_ios27_defconfig -D ../UniXNU-marble
+          ./unixnu defconfig ${{ inputs.defconfig || 'marble_ios27_defconfig' }} -D ../UniXNU-marble
           ./unixnu fetch -D ../UniXNU-marble
       - name: XnuPrelink reviewed symbols
         # Same iPhone 24A446 kernelcache (fa07057b...) as lengcece/UniXNU-cupid. Its reviewed fixture pairs the

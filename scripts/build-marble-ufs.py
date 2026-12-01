@@ -146,6 +146,10 @@ def verified_policies(args, tree, device, out):
     RootPolicies, and the owner anchor to out/RootAnchor.c. Any mismatch stops the build.
     """
     build_id = os.environ.get('UNIXNU_IPSW_BUILD', '')
+    if os.environ.get('XNU_SOURCE_STORAGE', '0') != '1' and args.policy_dir is None:
+        # The probe defconfig (no CONFIG_XNU_SOURCE_STORAGE) keeps the read-only build even with policies shipped.
+        (out / 'root-policies.bin').unlink(missing_ok=True)
+        return None
     policies = args.policy_dir
     if policies is None:
         shipped = sorted((device / 'scripts/policies').glob(f'*{build_id}')) if build_id else []
@@ -184,6 +188,11 @@ def verified_policies(args, tree, device, out):
         cursor += len(data)
     bundle = struct.pack('<8sQQQ', b'VROOTB01', 1, len(manifests), cursor) + table + b''.join(manifests)
     (out / 'root-policies.bin').write_bytes(bundle)
+    # board.toml's [payload] root_policies is the committed copy beside the headers: the payload must hand the kernel
+    # exactly the policies whose anchor this build links in.
+    committed = policies / 'root-policies.bin'
+    if not committed.is_file() or committed.read_bytes() != bundle:
+        raise SystemExit(f'{committed} is missing or differs from the bundle built from its headers')
     anchor = out / 'RootAnchor.c'
     anchor.write_text('#include <stdint.h>\nconst uint8_t verified_root_key[395] = {' + ','.join(str(b) for b in key) + '};\n')
     return dict(anchor=anchor, bundle_sha256=hashlib.sha256(bundle).hexdigest(), key_sha256=hashlib.sha256(key).hexdigest())
