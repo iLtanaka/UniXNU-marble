@@ -32,6 +32,13 @@ jobs:
           repository: iLtanaka/UniXNU-dev
           path: UniXNU-dev
           submodules: recursive
+      - name: xcode
+        # macos-26 runners are often not acquired (2026-12-01/02); macos-15 is, but its default Xcode 16 clang rejects
+        # -Wno-unnecessary-virtual-specifier. Select the newest installed Xcode 26 (macos-15 images ship it).
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$x" ]; then sudo xcode-select -s "$x/Contents/Developer"; fi
+          xcode-select -p; clang --version | head -1
       - name: tools
         # The kernel step uses Xcode's clang; llvm, lld and cmake are only for the EDK II package and firmware steps.
         # llvm also gives llvm-objcopy, which scripts/build-marble-ufs.py needs for the MarbleUfs archive.
