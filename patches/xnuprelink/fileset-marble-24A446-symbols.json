@@ -52,6 +52,55 @@
    "original_sha256": "1f40347ba961d532d8575e8f9b32d5eb89f80fbe604b09695fb793c9de33275e",
    "native_symbol": "__ZN12OSDictionary14iterateObjectsEU13block_pointerFbPK8OSSymbolP8OSObjectE",
    "evidence": "Retargeted from the iPad 24A446 fixture (original 0xfffffe000b3df984): same nearest symbolicator anchor and offset in both kernelcaches, masked-instruction similarity 0.34 (size 172 vs 212). iPad evidence: After the OSDictionary setObject overloads as in OSDictionary.cpp: walks count (+0x14) key/value pairs calling the block (invoke at +0x10) and stops on a true return or an updateStamp change, which is iterateObjects(block) with the refcon variant inlined. Sandbox, IOHIDFamily, IOSurface and IOAVFamily call it."
+  },
+  {
+   "original": "0xfffffff00abff7fc",
+   "original_size": 748,
+   "original_sha256": "eb5736547143044e94793c95a3300f7da1c728f153d22bd45793c8b4894bb207",
+   "native_symbol": "_sched_enable_acc_rail",
+   "evidence": "Identified from the iPhone kernelcache disassembly and the identical iPad 24A446 sibling at 0xfffffe000ad6df18 (masked-instruction similarity 1.00): reads ml_topology_info, walks the clusters comparing die_id/die_cluster_id and loads cluster->cpu_mask (inlined die_and_cluster_to_cpu_mask), then takes cluster_powerdown_lock, checks/updates pcs.pcs_required_online_pmgr with the mask and calls sched_update_powered_cores_drops_lock; osfmk/kern/sched_prim.c sched_enable_acc_rail. Exported in the kernel symbolsets (kext-visible) and defined as _sched_enable_acc_rail in the native kernel. ApplePMGR calls it."
+  },
+  {
+   "original": "0xfffffff00abffae8",
+   "original_size": 856,
+   "original_sha256": "e0c3e9d9159c423c90b8ac5bb716871673052223f06a40dd22886f14d8d71940",
+   "native_symbol": "_sched_disable_acc_rail",
+   "evidence": "Identified from the iPhone kernelcache disassembly: same inlined die_and_cluster_to_cpu_mask prologue as sched_enable_acc_rail, then clears the core_mask bit from pcs.pcs_required_online_pmgr, updates last_sched_update_powered_cores_continue_reason and calls the sched_update_powered_cores wakeup (a sched_cond_signal/waitq-pull helper call, absent from the enable twin); osfmk/kern/sched_prim.c sched_disable_acc_rail. iPad 24A446 sibling at 0xfffffe000ad6e204 (masked similarity 0.64, differing in the SMT/sched config), consistent with the enable/disable order (748 then 856 bytes). Exported in the kernel symbolsets and defined as _sched_disable_acc_rail natively. ApplePMGR calls it."
+  },
+  {
+   "original": "0xfffffff00ad3c5b8",
+   "original_size": 352,
+   "original_sha256": "96760776384a8ee4cdf01a6fd4b995b7981bbf772dcbb34ac91bd5087b96ef78",
+   "native_symbol": "_ml_arm_sleep",
+   "evidence": "Identified from the iPhone kernelcache disassembly and the iPad 24A446 sibling at 0xfffffe000aebcc3c (masked-instruction similarity 0.99): getCpuDatap() = current_thread()->machine.CpuDatap (TPIDR_EL1+0x1b8), compares it with &BootCpuData, reads S3_4_C15_C10_6 (ml_get_timebase) and adds the stored offset into wake_abstime, writes the ARM_CPU_ON_SLEEP_PATH token 0x50535553 (\"SUSP\") to cpu_sleep_token, writes the CoreSight lock key 0xC5ACCE55 to DBGLAR and 0 to DBGPRCR, then serial_go_to_sleep/arm64_prepare_for_sleep and the arm64_stall_sleep WFE loop; osfmk/arm64/cpu.c ml_arm_sleep. Exported and defined natively (_ml_arm_sleep). AppleARMPlatform calls it."
+  },
+  {
+   "original": "0xfffffff00ad3d814",
+   "original_size": 16,
+   "original_sha256": "d2270f6d035f4193bfbf3470d3d5d6ac58af5ce52256fbc168adf60dc8941e69",
+   "native_symbol": "_ml_get_wake_timebase",
+   "evidence": "16-byte accessor: bti; adrp x8,page; ldr x0,[x8,#imm]; ret, returning the wake_abstime global that ml_arm_sleep initialises (iPhone 0xfffffff00b7914b0, iPad 0xfffffe000b8901b8). Identical masked shape to the native _ml_get_wake_timebase (bti/adrp/ldr/ret) and the iPad sibling at 0xfffffe000aebdef4 (masked-instruction similarity 1.00); osfmk/arm/machine_routines_common.c ml_get_wake_timebase. This is NOT _cpu_to_processor: the native _cpu_to_processor is an 84-byte function (iPad original 0xfffffe000aebde90), so the earlier pairing is rejected. AppleARMPlatform calls it."
+  },
+  {
+   "original": "0xfffffff00ad449d0",
+   "original_size": 72,
+   "original_sha256": "70c01cf568a210d3abd5353036159dfac4da5df7290c552ff007139d1bec104c",
+   "native_symbol": "_ml_stack_remaining",
+   "evidence": "Identified from the iPhone kernelcache disassembly and the identical iPad 24A446 sibling at 0xfffffe000aec5fe0 (masked-instruction similarity 1.00): computes local=&local, compares it with getCpuDatap()->intstack_top and intstack_top-INTSTACK_SIZE (0x4000), else returns local - current_thread()->kernel_stack, subtracting PAGE_SIZE (0x4000) when current_thread()->machine.kredzonestack is set (the CONFIG_SPTM branch); exact match for osfmk/arm/machine_routines_common.c ml_stack_remaining. Exported and defined natively (_ml_stack_remaining). IOCryptoAcceleratorFamily calls it (stack-depth diagnostics)."
+  },
+  {
+   "original": "0xfffffff00aca1d30",
+   "original_size": 32,
+   "original_sha256": "5fb51dd740f43c93bdf2a80fe754b033423025c869862799b89c4b5b92f72325",
+   "native_symbol": "_vm_map_page_size",
+   "evidence": "Identified from the iPhone kernelcache disassembly and the identical iPad sibling at 0xfffffe000ae14d08 (masked-instruction similarity 1.00): if map == NULL return 1<<14 (PAGE_SHIFT, 16 KiB), else return 1 << map->page_shift (byte at map+0x2c); this is the VM_MAP_PAGE_SIZE macro behind osfmk/vm/vm_map.c vm_map_page_size. The native build has the same helper at _vm_map_page_size (reads the map page_shift or the page-shift global), exported. IOGPUFamily calls it."
+  },
+  {
+   "original": "0xfffffff00b4182c8",
+   "original_size": 16,
+   "original_sha256": "270e3f8691f72932d5b54c15ba75782fa0a900b4afe6ad4133552961da730434",
+   "native_symbol": "_kernel_image4_storage_data",
+   "evidence": "16-byte wrapper kernel_image4_storage_data(size_t*) -> CSM_PREFIX(image4_storage_data)(allocated_size), compiled as bti; stp x29,x30; mov x29,sp followed by the transfer to txm_image4_storage_data (the next LC_FUNCTION_STARTS entry, a noreturn panic on this backend). Source bsd/kern/kern_codesigning.c:1494. The iPad map names the same function at 0xfffffe000b5a3ba8 (masked-instruction similarity 1.00). Exported in the kernel symbolsets and defined natively as _kernel_image4_storage_data (routing to xnu_image4_storage_data on marble, which has no TXM). AppleImage4 calls it."
   }
  ],
  "data": [],

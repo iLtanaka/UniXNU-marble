@@ -83,6 +83,11 @@
 # The Data seed (data-seed.yml) is a packed DBRDISK1 image: RamBlock unpacks it (PackedRAMDisk). No persistent store yet,
 # so /chosen/ephemeral-storage = 1 and Data starts fresh every boot.
 "packed_data_ramdisk" = true
+# Data persists in a store window at the end of the root partition (rootfs2), below MarbleUfs's 1 GiB log reserve and clear of
+# the 15.26 GiB root image (+4 MiB guard); boot arg data-persist=2 opens it read-write. An 8 GiB seed has no volatile mode in
+# NativeRamBlock (above 2 GiB writes need the store). User approved 2026-12-02 (rootfs2 only; Android/XBL/ABL untouched: other
+# partition / other LUNs, MarbleUfs writes only LUN 0 inside the open window).
+"persistent_data" = true
 
 ["adt"."chosen"."u32"]
 # SM7475 has no CTRR: kernel text stays writable by hardware, which XNU must be told (iBoot writes this on Apple SoCs).
