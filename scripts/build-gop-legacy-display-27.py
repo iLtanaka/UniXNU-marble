@@ -397,6 +397,8 @@ for source_dir, relative in ((hid_refer / 'IOHIDFamily', 'IOKit/hid'), (hid_refe
     for path in sorted(source_dir.glob('*.h')):
         shutil.copyfile(path, destination / path.name)
 sdk_kernel = Path(sdk) / 'System/Library/Frameworks/Kernel.framework/Versions/A/Headers'
+# The IOHIDFamily headers include <TargetConditionals.h>: the SDK's copy, as prepare-storage-headers.py gives sheng's build.
+shutil.copyfile(Path(sdk) / 'usr/include/TargetConditionals.h', hid_include / 'TargetConditionals.h')
 # Vendored unchanged from UniXNU/ShengHidInput at the components.toml pin 71a40e76 (BSD-2-Clause-Patent, NativeHidInput.LICENSE):
 # the component itself pulls ShengNovatekTouch and sheng's own build step.
 hid_feed = kit / 'MarbleDisplay/NativeHidInput.cpp'
