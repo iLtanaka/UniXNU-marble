@@ -149,7 +149,7 @@ static void digitizerPairGuard(void *context,wait_result_t) {
             }
             IOService *service=OSDynamicCast(IOService,driver);
             const char *cls=driver->getMetaClass()?driver->getMetaClass()->getClassName():"";
-            if(!early && service && !strcmp(cls,"IOHIDEventDriver") && (service->getState()&kIOServiceRegisteredState) && ms+10000<stopAt) {
+            if(!early && service && !__builtin_strcmp(cls,"IOHIDEventDriver") && (service->getState()&kIOServiceRegisteredState) && ms+10000<stopAt) {
                 early=true;stopAt=ms+10000;
                 IOLog("[hid] kernel IOHIDEventDriver registered at +%u ms, guarding 10 s more\n",ms);
             }
