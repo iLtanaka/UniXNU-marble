@@ -1444,20 +1444,38 @@ static bool hostBringUp (const char **why)
   // takeover flag is also set.
   uint32_t touchSmmu = 0;
   PE_parse_boot_argn ("marble-touch-smmu", &touchSmmu, sizeof (touchSmmu));
-  if (touchSmmu == 1) {
-    static OSSharedPtr<IOMemoryMap> touchMap;
+  if (touchSmmu == 1 || touchSmmu == 2) {
+    // Never panic here (display boot 15 reset before the USB log came up with the panicking helper): read what the firmware left for 0x5a3,
+    // plan with the same checks, and write only when the plan is clean and marble-touch-smmu=1. =2 only reports.
+    const uintptr_t s = gHost.smmu;
+    const uint32_t idr0 = read32 (s, 0x20), idr1 = read32 (s, 0x24);
+    const unsigned groups = (idr0 & 255) > 128 ? 128 : (idr0 & 255), banks = idr1 & 255, pages = 1U << (((idr1 >> 28) & 7) + 1);
+    for (unsigned i = 0; i < groups; i++) {
+      const uint32_t smr = read32 (s, 0x800 + 4 * i);
+      if (!(smr & 0x80000000U)) continue;
+      const uint32_t mask = (smr >> 16) & 0x7fff;
+      if ((((smr ^ 0x5a3U) & 0x7fffU) & ~mask) != 0) continue;
+      const uint32_t s2cr = read32 (s, 0xc00 + 4 * i), bank = s2cr & 255;
+      IOLog ("marble-touch: smmu fw match slot=%u smr=%#x s2cr=%#x bank sctlr=%#x cbar=%#x\n", i, smr, s2cr,
+             bank < banks ? read32 (s, (pages + bank) * 4096) : 0xffffffffU, bank < banks ? read32 (s, 0x1000 + 4 * bank) : 0xffffffffU);
+    }
     IOBufferMemoryDescriptor *page = IOBufferMemoryDescriptor::inTaskWithPhysicalMask (kernel_task,
       (IOOptionBits) kIODirectionInOut | (IOOptionBits) kIOMemoryPhysicallyContiguous, PAGE_SIZE, 0xffffff000ULL);
-    uint64_t pa = page ? page->getPhysicalSegment (0, nullptr, kIOMemoryMapperNone) : 0;
-    if (pa) {
-      uint32_t touchReport[3] = { 0, 0, 0 };
-      smmuBypassStream (0x5a3, touchMap, touchReport, pa, PAGE_SIZE);
-      native_touch_dma_va = static_cast<uint8_t *> (page->getBytesNoCopy ());
-      native_touch_dma_pa = pa;
-      native_touch_dma_stream = 0x80000000U | touchReport[0];
-      IOLog ("marble-touch: smmu stream 0x5a3 slot|bank=%#x cbar=%#x sctlr=%#x dma=%#llx\n", touchReport[0], touchReport[1], touchReport[2], pa);
-    } else {
-      IOLog ("marble-touch: smmu dma page allocation failed\n");
+    const uint64_t pa = page ? page->getPhysicalSegment (0, nullptr, kIOMemoryMapperNone) : 0;
+    UfsSmmuPlan plan = planUfsSmmu (0x5a3, pa ? pa : 0x80000000ULL, PAGE_SIZE, [s](unsigned offset) { return read32 (s, offset); });
+    IOLog ("marble-touch: smmu groups=%u banks=%u sCR0=%#x plan err=%s slot=%u bank=%u reuse=%d dma=%#llx\n", groups, banks, read32 (s, 0),
+           plan.error ? plan.error : "none", plan.slot, plan.bank, plan.reuse, pa);
+    if (touchSmmu == 1 && pa && !plan.error) {
+      const char *failure = configureUfsSmmu (plan, 0x5a3,
+        [s](unsigned offset) { return read32 (s, offset); },
+        [s](unsigned offset, uint32_t value) { write32 (s, offset, value); __asm__ volatile ("dsb sy" ::: "memory"); });
+      IOLog ("marble-touch: smmu configure %s smr=%#x s2cr=%#x\n", failure ? failure : "ok",
+             read32 (s, 0x800 + 4 * plan.slot), read32 (s, 0xc00 + 4 * plan.slot));
+      if (!failure) {
+        native_touch_dma_va = static_cast<uint8_t *> (page->getBytesNoCopy ());
+        native_touch_dma_pa = pa;
+        native_touch_dma_stream = 0x80000000U | plan.slot | (plan.bank << 16);
+      }
     }
   }
   // The display's streams (dpu=2 or more, or dpu-scanout), read here for the same reason: what the boot loader left for 0x1c00 and 0x1c02 (`iommus =
