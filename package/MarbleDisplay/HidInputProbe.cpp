@@ -136,7 +136,11 @@ static void publishDigitizer(IORegistryEntry *driver) {
 // thread closes that window: it checks every 2 ms until the service has been registered for 10 s, at most 180 s.
 static void digitizerPairGuard(void *context,wait_result_t) {
     IORegistryEntry *device=static_cast<IORegistryEntry *>(context);
-    unsigned stopAt=180000;
+    // marble (display boot 17): the DriverKit event driver's server never launches; the kernel IOHIDEventDriver only takes over at ~309 s,
+    // after the old 180 s cap (and after the early stop that the DriverKit service had already triggered), so its pair was never published and
+    // backboardd dropped every touch. Keep checking for 15 min, and only stop early once the kernel's own IOHIDEventDriver is registered.
+    unsigned stopAt=900000;
+    bool early=false;
     for(unsigned ms=0;ms<stopAt;ms+=2) {
         if(IORegistryEntry *driver=findEventDriver(device,4)) {
             if(device->getProperty("Built-In") && !hasDigitizerPair(driver)) {
@@ -144,7 +148,11 @@ static void digitizerPairGuard(void *context,wait_result_t) {
                 IOLog("[hid] digitizer usage pair published at +%u ms\n",ms);
             }
             IOService *service=OSDynamicCast(IOService,driver);
-            if(stopAt==180000 && service && (service->getState()&kIOServiceRegisteredState) && ms+10000<stopAt)stopAt=ms+10000;
+            const char *cls=driver->getMetaClass()?driver->getMetaClass()->getClassName():"";
+            if(!early && service && !strcmp(cls,"IOHIDEventDriver") && (service->getState()&kIOServiceRegisteredState) && ms+10000<stopAt) {
+                early=true;stopAt=ms+10000;
+                IOLog("[hid] kernel IOHIDEventDriver registered at +%u ms, guarding 10 s more\n",ms);
+            }
         }
         IOSleep(2);
     }
