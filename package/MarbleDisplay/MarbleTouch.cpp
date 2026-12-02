@@ -74,7 +74,6 @@ struct State {
     bool log;
 } mt;
 uint8_t gIcInfo[IC_INFO_MAX];
-IOBufferMemoryDescriptor *gDmaBuffer;
 
 uint32_t rd(vm_offset_t base, uint32_t off) {
     uint32_t v = *(volatile uint32_t *)(base + off);
