@@ -534,6 +534,7 @@ void native_legacy_display_probe(void) {
 // Marble: periodic display report for the USB log. This board has no boot-progress banner, so the swap counters above are
 // otherwise never seen. marble-fb-report=<seconds> (default 5, 0 = off); 180 reports at most.
 extern "C" void marble_dump_pid_backtraces(int pid,int maxthreads);
+extern "C" void marble_dump_named_backtraces(const char *name,int maxthreads);
 static thread_call_t reportCall;
 static unsigned reportPeriod=5,reportRounds,reportSwapsSeen;
 static char reportBuffer[1600];
@@ -577,9 +578,20 @@ static void reportDisplay(thread_call_param_t,thread_call_param_t) {
     static unsigned stackDumps;
     // marble-ubt-pid=<pid> names the process instead (the last display client is not necessarily the compositor: on marble it was
     // thermalmonitord; backboardd was pid 65 on every boot so far).
+    // marble-ubt-name=<name>[,<name>...] picks processes by name instead (pids move between boots), e.g. SpringBoard,backboardd.
     int ubtPid=native_legacy_client_pid;PE_parse_boot_argn("marble-ubt-pid",&ubtPid,sizeof(ubtPid));
-    if(ubtPid>0 && !native_legacy_swap_validation_calls && r%6==0 && stackDumps<40) {
-        ++stackDumps;marble_dump_pid_backtraces(ubtPid,24);
+    char ubtNames[96]={};
+    const bool byName=PE_parse_boot_argn("marble-ubt-name",ubtNames,sizeof(ubtNames)) && ubtNames[0];
+    if((byName || ubtPid>0) && !native_legacy_swap_validation_calls && r%6==0 && stackDumps<40) {
+        ++stackDumps;
+        if(byName) {
+            char *name=ubtNames;
+            while(name && *name) {
+                char *comma=strchr(name,',');if(comma)*comma=0;
+                marble_dump_named_backtraces(name,24);
+                name=comma?comma+1:nullptr;
+            }
+        } else marble_dump_pid_backtraces(ubtPid,24);
     }
     if(r<180)reportArm();
 }

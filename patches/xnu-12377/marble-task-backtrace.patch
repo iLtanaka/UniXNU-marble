@@ -9,7 +9,7 @@ diff --git a/osfmk/kern/exception.c b/osfmk/kern/exception.c
  #include <sys/reason.h>
  #include <security/mac_mach_internal.h>
  #include <string.h>
-@@ -1077,6 +1078,116 @@
+@@ -1077,6 +1078,140 @@
  }
  #endif /* __arm64__ */
  
@@ -120,6 +120,30 @@ diff --git a/osfmk/kern/exception.c b/osfmk/kern/exception.c
 +		vm_map_deallocate(map);
 +	}
 +	task_deallocate(task);
++}
++
++/* The same for the first process whose best name is name (pids differ from boot to boot). */
++void marble_dump_named_backtraces(const char *name, int maxthreads);
++void
++marble_dump_named_backtraces(const char *name, int maxthreads)
++{
++	task_t it;
++	int pid = -1;
++
++	lck_mtx_lock(&tasks_threads_lock);
++	queue_iterate(&tasks, it, task_t, tasks) {
++		void *bsd = get_bsdtask_info(it);
++		if (bsd != NULL && strncmp(proc_best_name((struct proc *)bsd), name, 32) == 0) {
++			pid = task_pid(it);
++			break;
++		}
++	}
++	lck_mtx_unlock(&tasks_threads_lock);
++	if (pid < 0) {
++		printf("marble-ubt %s: no process\n", name);
++		return;
++	}
++	marble_dump_pid_backtraces(pid, maxthreads);
 +}
 +#endif /* __arm64__ */
 +
