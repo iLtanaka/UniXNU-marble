@@ -21,7 +21,9 @@ jobs:
           test -n "$KEY"
           x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
           echo "xcode: $x"; "$x/Contents/Developer/usr/bin/xcodebuild" -version
-          cd /Applications
+          # The runner's Xcode_26.x.y.app names are symlinks: archive the real bundle.
+          x=$(cd "$x" && pwd -P); echo "real: $x"
+          cd "$(dirname "$x")"
           name=$(basename "$x")
           du -sh "$name" || true
           tar -cf - \
@@ -39,6 +41,7 @@ jobs:
             | zstd -T0 -6 -q \
             | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KEY -out "$RUNNER_TEMP/xcode.tar.zst.enc"
           ls -l "$RUNNER_TEMP/xcode.tar.zst.enc"
+          test "$(stat -f %z "$RUNNER_TEMP/xcode.tar.zst.enc")" -gt 1000000000
           shasum -a 256 "$RUNNER_TEMP/xcode.tar.zst.enc" | tee "$RUNNER_TEMP/xcode.sha256"
           echo "$name" > "$RUNNER_TEMP/xcode.name"
       - uses: actions/upload-artifact@v4
