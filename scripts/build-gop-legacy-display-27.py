@@ -382,6 +382,7 @@ compile_cpp(keystore_source, OUT / 'KeyStoreProbe.o')
 # The GT9916 touch driver (HakiOS 0082 port): fills the ShengHidInput producer globals.
 touch_source = kit / 'MarbleDisplay/MarbleTouch.cpp'
 compile_cpp(touch_source, OUT / 'MarbleTouch.o')
+compile_cpp(kit / 'MarbleDisplay/MarbleCpuFreq.cpp', OUT / 'MarbleCpuFreq.o')
 
 # Touch to backboardd: UniXNU ShengHidInput's NativeHidInput (an IOHIDDevice subclass) compiled against the pinned public IOHIDFamily
 # headers (the tree's refer/IOHIDFamily), so every IOHIDDevice virtual keeps its real name and pointer-authentication discriminator,
@@ -533,12 +534,12 @@ def move_const(path):
     print(f'{path.name}: {moved:#x} bytes of __DATA,__const moved to __DATA,__vtconst')
 
 
-for obj in (late, OUT / 'LegacyDisplayProbe.o', OUT / 'LegacyDisplaySupport27.o', OUT / 'KeyStoreProbe.o', keyevents_late, OUT / 'MarbleTouch.o', hid_late, OUT / 'HidInputProbe.o'):
+for obj in (late, OUT / 'LegacyDisplayProbe.o', OUT / 'LegacyDisplaySupport27.o', OUT / 'KeyStoreProbe.o', keyevents_late, OUT / 'MarbleTouch.o', OUT / 'MarbleCpuFreq.o', hid_late, OUT / 'HidInputProbe.o'):
     move_const(obj)
 archive = OUT / 'libNativeLegacyDisplay.late.a'
 archive.unlink(missing_ok=True)
 run(['xcrun', 'ar', 'rcs', archive, late, OUT / 'original-bindings.o', OUT / 'original-addresses.o',
-     OUT / 'LegacyDisplayProbe.o', OUT / 'LegacyDisplaySupport27.o', OUT / 'KeyStoreProbe.o', keyevents_late, OUT / 'MarbleTouch.o', *hid_objects])
+     OUT / 'LegacyDisplayProbe.o', OUT / 'LegacyDisplaySupport27.o', OUT / 'KeyStoreProbe.o', keyevents_late, OUT / 'MarbleTouch.o', OUT / 'MarbleCpuFreq.o', *hid_objects])
 sources = [ROOT / 'drivers/GopFramebuffer/NativeLegacyDisplay.cpp', ROOT / 'drivers/GopFramebuffer/NativeLegacyRequest.h',
            ROOT / 'drivers/GopFramebuffer/NativeGOPWire.h', ROOT / 'drivers/GopFramebuffer/NativeHalfCodes.h',
            source, ABI_PATH, keystore_source, touch_source, hid_probe, hid_feed, ROOT / 'drivers/AppleKeyStoreState/NativeKeyStoreEvents.cpp']
