@@ -375,13 +375,44 @@ extern "C" void boot_progress_stage(const char *) {}
 extern "C" int boot_progress_pulse_anchor(uintptr_t,uint64_t,unsigned,unsigned,unsigned) {return 0;}
 ''')
 compile_cpp(support, OUT / 'LegacyDisplaySupport27.o')
+# The keystore state service (AppleKeyStoreState) and sheng's probe: MKBEventsRegister needs an AppleKeyStore service, and
+# without it liveactivitiesd traps (force unwrap) and SpringBoard waits on it. Same deferred initializer as sheng.
+keystore_source = kit / 'MarbleDisplay/KeyStoreProbe.cpp'
+compile_cpp(keystore_source, OUT / 'KeyStoreProbe.o')
+print(run(['python3', ROOT / 'scripts/build-arm-driver.py', 'NativeKeyStoreEvents'], text=True), end='')
+keyevents = ROOT / 'build/apple-key-store-state'
+keyevents_late = keyevents / 'NativeKeyStoreEvents.late.o'
+run([objcopy, '--remove-section=__DATA,__mod_init_func', '--globalize-symbol=__GLOBAL__sub_I_NativeKeyStoreEvents.cpp',
+     keyevents / 'NativeKeyStoreEvents.o', keyevents_late])
+
+
+def move_const(path):
+    """__DATA,__const -> __DATA,__vtconst: the kernel link renames __DATA,__const into __DATA_CONST, whose native room
+    before the first retained kext is used up (8 bytes left at 39090d67); writable __DATA has room. Vtables only."""
+    data = bytearray(path.read_bytes())
+    count, at, moved = struct.unpack_from('<I', data, 16)[0], 32, 0
+    for _ in range(count):
+        cmd, size = struct.unpack_from('<II', data, at)
+        if cmd == 0x19:
+            for i in range(struct.unpack_from('<I', data, at + 64)[0]):
+                s = at + 72 + 80 * i
+                if data[s:s + 16].rstrip(b'\0') == b'__const' and data[s + 16:s + 32].rstrip(b'\0') == b'__DATA':
+                    data[s:s + 16] = b'__vtconst'.ljust(16, b'\0')
+                    moved += struct.unpack_from('<Q', data, s + 40)[0]
+        at += size
+    path.write_bytes(data)
+    print(f'{path.name}: {moved:#x} bytes of __DATA,__const moved to __DATA,__vtconst')
+
+
+for obj in (late, OUT / 'LegacyDisplayProbe.o', OUT / 'LegacyDisplaySupport27.o', OUT / 'KeyStoreProbe.o', keyevents_late):
+    move_const(obj)
 archive = OUT / 'libNativeLegacyDisplay.late.a'
 archive.unlink(missing_ok=True)
 run(['xcrun', 'ar', 'rcs', archive, late, OUT / 'original-bindings.o', OUT / 'original-addresses.o',
-     OUT / 'LegacyDisplayProbe.o', OUT / 'LegacyDisplaySupport27.o'])
+     OUT / 'LegacyDisplayProbe.o', OUT / 'LegacyDisplaySupport27.o', OUT / 'KeyStoreProbe.o', keyevents_late])
 sources = [ROOT / 'drivers/GopFramebuffer/NativeLegacyDisplay.cpp', ROOT / 'drivers/GopFramebuffer/NativeLegacyRequest.h',
            ROOT / 'drivers/GopFramebuffer/NativeGOPWire.h', ROOT / 'drivers/GopFramebuffer/NativeHalfCodes.h',
-           source, ABI_PATH]
+           source, ABI_PATH, keystore_source, ROOT / 'drivers/AppleKeyStoreState/NativeKeyStoreEvents.cpp']
 
 
 def source_name(path):

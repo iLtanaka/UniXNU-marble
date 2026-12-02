@@ -42,7 +42,7 @@
 "include_dirs" = ["soc:dts"]
 
 ["components"]
-"include" = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot", "VerifiedRoot", "RamBlock", "GopFramebuffer"]
+"include" = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot", "VerifiedRoot", "RamBlock", "GopFramebuffer", "AppleKeyStoreState"]
 
 ["package"]
 "unixnu" = "../UniXNU-dev"
