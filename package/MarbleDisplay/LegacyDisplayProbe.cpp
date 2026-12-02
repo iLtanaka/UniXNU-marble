@@ -609,10 +609,19 @@ static IOService *accelService;
 static void publishAccelerator(IOService *provider) {
     unsigned on=0;PE_parse_boot_argn("marble-accel",&on,sizeof(on));
     if(!on || accelService || !provider)return;
-    const kern_return_t load=OSKextLoadKextWithIdentifier("com.apple.iokit.IOGPUFamily");
-    OSObject *object=OSMetaClass::allocClassWithName("IOAcceleratorES");
-    IOService *acc=object?OSDynamicCast(IOService,object):nullptr;
-    printf("marble-fb: accel kext=%x object=%p service=%p\n",(unsigned)load,object,acc);
+    // IOAcceleratorES and IOGPU are abstract (allocClassWithName gives nothing): fall back to the concrete AGX accelerator class,
+    // which is only constructed and attached here, never started, and carries no MetalPluginName.
+    static const struct {const char *kext,*cls;} kTries[]={
+        {"com.apple.iokit.IOGPUFamily","IOAcceleratorES"},{"com.apple.iokit.IOGPUFamily","IOGPU"},{"com.apple.AGXG17P","AGXAcceleratorG17P"}};
+    OSObject *object=nullptr;IOService *acc=nullptr;
+    for(const auto &t:kTries) {
+        const kern_return_t load=OSKextLoadKextWithIdentifier(t.kext);
+        object=OSMetaClass::allocClassWithName(t.cls);
+        acc=object?OSDynamicCast(IOService,object):nullptr;
+        printf("marble-fb: accel %s kext=%x object=%p service=%p\n",t.cls,(unsigned)load,object,acc);
+        if(acc && acc->metaCast("IOAcceleratorES"))break;
+        OSSafeReleaseNULL(object);acc=nullptr;
+    }
     if(!acc){OSSafeReleaseNULL(object);return;}
     bool inited=acc->init(),attached=false;
     if(inited)attached=acc->attach(provider);
