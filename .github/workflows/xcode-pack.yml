@@ -1,0 +1,52 @@
+# Packs the runner's Xcode (the one the kernel workflow selects) for a local macOS build host, ENCRYPTED: this repository is
+# public, so the artifact is only usable with the key in the XCODE_PACK_KEY secret (kept off git on the owner's build disk).
+# Simulators, other platforms and the bundled apps are left out. Artifact retention: 1 day.
+name: xcode-pack
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: runner label
+        default: macos-26-intel
+jobs:
+  pack:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    steps:
+      - name: pack
+        env:
+          KEY: ${{ secrets.XCODE_PACK_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$KEY"
+          x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "xcode: $x"; "$x/Contents/Developer/usr/bin/xcodebuild" -version
+          cd /Applications
+          name=$(basename "$x")
+          du -sh "$name" || true
+          tar -cf - \
+            --exclude "$name/Contents/Developer/Platforms/iPhoneSimulator.platform" \
+            --exclude "$name/Contents/Developer/Platforms/AppleTVOS.platform" \
+            --exclude "$name/Contents/Developer/Platforms/AppleTVSimulator.platform" \
+            --exclude "$name/Contents/Developer/Platforms/WatchOS.platform" \
+            --exclude "$name/Contents/Developer/Platforms/WatchSimulator.platform" \
+            --exclude "$name/Contents/Developer/Platforms/XROS.platform" \
+            --exclude "$name/Contents/Developer/Platforms/XRSimulator.platform" \
+            --exclude "$name/Contents/Developer/Applications" \
+            --exclude "$name/Contents/Applications" \
+            --exclude "$name/Contents/Developer/Documentation" \
+            "$name" \
+            | zstd -T0 -6 -q \
+            | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KEY -out "$RUNNER_TEMP/xcode.tar.zst.enc"
+          ls -l "$RUNNER_TEMP/xcode.tar.zst.enc"
+          shasum -a 256 "$RUNNER_TEMP/xcode.tar.zst.enc" | tee "$RUNNER_TEMP/xcode.sha256"
+          echo "$name" > "$RUNNER_TEMP/xcode.name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xcode-pack
+          path: |
+            ${{ runner.temp }}/xcode.tar.zst.enc
+            ${{ runner.temp }}/xcode.sha256
+            ${{ runner.temp }}/xcode.name
+          retention-days: 1
+          compression-level: 0
