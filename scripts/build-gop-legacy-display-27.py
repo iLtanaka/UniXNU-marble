@@ -396,9 +396,11 @@ for source_dir, relative in ((hid_refer / 'IOHIDFamily', 'IOKit/hid'), (hid_refe
     destination.mkdir(parents=True, exist_ok=True)
     for path in sorted(source_dir.glob('*.h')):
         shutil.copyfile(path, destination / path.name)
-sdk_kernel = Path(sdk) / 'System/Library/Frameworks/Kernel.framework/Versions/A/Headers'
-# The IOHIDFamily headers include <TargetConditionals.h>: the SDK's copy, as prepare-storage-headers.py gives sheng's build.
-shutil.copyfile(Path(sdk) / 'usr/include/TargetConditionals.h', hid_include / 'TargetConditionals.h')
+# As sheng's build (prepare-storage-headers.py + build-sheng-source-drivers.py): the macOS SDK supplies TargetConditionals.h and,
+# after XNU's own headers, the Kernel.framework declarations the public IOHIDFamily headers expect (IOKit/graphics, HIDDriverKit).
+hid_sdk = Path(run(['xcrun', '--sdk', 'macosx', '--show-sdk-path'], text=True).strip())
+sdk_kernel = hid_sdk / 'System/Library/Frameworks/Kernel.framework/Versions/A/Headers'
+shutil.copyfile(hid_sdk / 'usr/include/TargetConditionals.h', hid_include / 'TargetConditionals.h')
 # Vendored unchanged from UniXNU/ShengHidInput at the components.toml pin 71a40e76 (BSD-2-Clause-Patent, NativeHidInput.LICENSE):
 # the component itself pulls ShengNovatekTouch and sheng's own build step.
 hid_feed = kit / 'MarbleDisplay/NativeHidInput.cpp'
