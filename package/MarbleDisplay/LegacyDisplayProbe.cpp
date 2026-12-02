@@ -604,30 +604,33 @@ static void reportStart(void) {
 // Marble (marble-accel=1): publish an IOAcceleratorES service without a Metal plug-in name. Darwin 27 CoreAnimation waits up to
 // 30 s at backboardd start for an IOAcceleratorES (CAMetalContextCreate), and with none its display server never gets a renderer;
 // with one that names no plug-in, Metal finds no device and CoreAnimation renders in software (HakiOS metal-glass.md, gpu=0).
-// The class is Apple's own (IOGPUFamily in the fileset): a second class of that name would panic at registration.
+// IOGPUFamily's IOAcceleratorES and IOGPU are abstract and no AGX kext is in the fileset (load gives kOSKextReturnDeferred), so a
+// plain IOService reports IOAcceleratorES's metaclass from getMetaClass(): IOProviderClass matching (metaCast, the instance
+// lists filled at registerService) then finds it, and no IOAcceleratorES method is ever called on it by us.
+class MarbleAcceleratorES : public IOService {
+public:
+    static const OSMetaClass *sMeta;
+    const OSMetaClass *getMetaClass() const override {return sMeta?sMeta:IOService::getMetaClass();}
+};
+const OSMetaClass *MarbleAcceleratorES::sMeta;
 static IOService *accelService;
 static void publishAccelerator(IOService *provider) {
     unsigned on=0;PE_parse_boot_argn("marble-accel",&on,sizeof(on));
     if(!on || accelService || !provider)return;
-    // IOAcceleratorES and IOGPU are abstract (allocClassWithName gives nothing): fall back to the concrete AGX accelerator class,
-    // which is only constructed and attached here, never started, and carries no MetalPluginName.
-    static const struct {const char *kext,*cls;} kTries[]={
-        {"com.apple.iokit.IOGPUFamily","IOAcceleratorES"},{"com.apple.iokit.IOGPUFamily","IOGPU"},{"com.apple.AGXG17P","AGXAcceleratorG17P"}};
-    OSObject *object=nullptr;IOService *acc=nullptr;
-    for(const auto &t:kTries) {
-        const kern_return_t load=OSKextLoadKextWithIdentifier(t.kext);
-        object=OSMetaClass::allocClassWithName(t.cls);
-        acc=object?OSDynamicCast(IOService,object):nullptr;
-        printf("marble-fb: accel %s kext=%x object=%p service=%p\n",t.cls,(unsigned)load,object,acc);
-        if(acc && acc->metaCast("IOAcceleratorES"))break;
-        OSSafeReleaseNULL(object);acc=nullptr;
-    }
-    if(!acc){OSSafeReleaseNULL(object);return;}
-    bool inited=acc->init(),attached=false;
+    const kern_return_t load=OSKextLoadKextWithIdentifier("com.apple.iokit.IOGPUFamily");
+    const OSSymbol *name=OSSymbol::withCString("IOAcceleratorES");
+    const OSMetaClass *meta=name?OSMetaClass::copyMetaClassWithName(name):nullptr;   // reference kept: the kext must stay loaded
+    OSSafeReleaseNULL(name);
+    printf("marble-fb: accel kext=%x meta=%p\n",(unsigned)load,meta);
+    if(!meta)return;
+    MarbleAcceleratorES::sMeta=meta;
+    MarbleAcceleratorES *acc=new MarbleAcceleratorES;
+    bool inited=acc && acc->init(),attached=false;
     if(inited)attached=acc->attach(provider);
-    if(attached){acc->registerService();accelService=acc;}
-    printf("marble-fb: IOAcceleratorES init=%d attached=%d registered=%d\n",inited,attached,attached);
-    if(!attached)acc->release();
+    if(attached){acc->setName("IOAcceleratorES");acc->registerService();accelService=acc;}
+    printf("marble-fb: IOAcceleratorES init=%d attached=%d class=%s cast=%d\n",inited,attached,
+        acc?acc->getMetaClass()->getClassName():"-",acc && acc->metaCast("IOAcceleratorES"));
+    if(acc && !attached)acc->release();
 }
 void native_legacy_display_late_probe(void);
 // The late probe runs at the end of bsd_autoconf (offline-legacy-start.patch): the IOSurface service exists by then, so the
