@@ -468,7 +468,7 @@ void touchThread(void *, wait_result_t) {
     if (!mt.gcc || !mt.tlmm || !mt.se || !mt.rsc || !mt.db) {fail(1, 0, "MMIO mapping"); return;}
     // One physically contiguous page below 4 GiB for the SE-DMA buffers (tx at +0, rx at +128).
     gDmaBuffer = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(kernel_task,
-        kIODirectionInOut | kIOMemoryPhysicallyContiguous, PAGE_SIZE, 0xfffff000ULL);
+        (IOOptionBits)kIODirectionInOut | (IOOptionBits)kIOMemoryPhysicallyContiguous, PAGE_SIZE, 0xfffff000ULL);
     if (!gDmaBuffer) {fail(2, 0, "DMA memory"); return;}
     mt.dma = (uint8_t *)gDmaBuffer->getBytesNoCopy();
     mt.dmaPa = gDmaBuffer->getPhysicalSegment(0, nullptr, kIOMemoryMapperNone);
