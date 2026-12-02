@@ -604,15 +604,10 @@ static void reportStart(void) {
 // Marble (marble-accel=1): publish an IOAcceleratorES service without a Metal plug-in name. Darwin 27 CoreAnimation waits up to
 // 30 s at backboardd start for an IOAcceleratorES (CAMetalContextCreate), and with none its display server never gets a renderer;
 // with one that names no plug-in, Metal finds no device and CoreAnimation renders in software (HakiOS metal-glass.md, gpu=0).
-// IOGPUFamily's IOAcceleratorES and IOGPU are abstract and no AGX kext is in the fileset (load gives kOSKextReturnDeferred), so a
-// plain IOService reports IOAcceleratorES's metaclass from getMetaClass(): IOProviderClass matching (metaCast, the instance
-// lists filled at registerService) then finds it, and no IOAcceleratorES method is ever called on it by us.
-class MarbleAcceleratorES : public IOService {
-public:
-    static const OSMetaClass *sMeta;
-    const OSMetaClass *getMetaClass() const override {return sMeta?sMeta:IOService::getMetaClass();}
-};
-const OSMetaClass *MarbleAcceleratorES::sMeta;
+// IOGPUFamily's IOAcceleratorES and IOGPU are abstract and no AGX kext is in the fileset (load gives kOSKextReturnDeferred). A subclass
+// with its own vtable overflowed the prelink layout (__LASTDATA_CONST overlap), so a plain IOService is added to IOAcceleratorES's
+// instance list instead: IOService::copyExistingServices (IOServiceGetMatchingService(s)) walks applyToInstancesOfClassName for the
+// IOProviderClass and sets kIOServiceClassDone, which skips metaCast. Arrival notifications (which do metaCast) will not see it.
 static IOService *accelService;
 static void publishAccelerator(IOService *provider) {
     unsigned on=0;PE_parse_boot_argn("marble-accel",&on,sizeof(on));
@@ -621,15 +616,11 @@ static void publishAccelerator(IOService *provider) {
     const OSSymbol *name=OSSymbol::withCString("IOAcceleratorES");
     const OSMetaClass *meta=name?OSMetaClass::copyMetaClassWithName(name):nullptr;   // reference kept: the kext must stay loaded
     OSSafeReleaseNULL(name);
-    printf("marble-fb: accel kext=%x meta=%p\n",(unsigned)load,meta);
-    if(!meta)return;
-    MarbleAcceleratorES::sMeta=meta;
-    MarbleAcceleratorES *acc=new MarbleAcceleratorES;
+    IOService *acc=meta?OSTypeAlloc(IOService):nullptr;
     bool inited=acc && acc->init(),attached=false;
     if(inited)attached=acc->attach(provider);
-    if(attached){acc->setName("IOAcceleratorES");acc->registerService();accelService=acc;}
-    printf("marble-fb: IOAcceleratorES init=%d attached=%d class=%s cast=%d\n",inited,attached,
-        acc?acc->getMetaClass()->getClassName():"-",acc && acc->metaCast("IOAcceleratorES"));
+    if(attached){acc->setName("IOAcceleratorES");acc->registerService();meta->addInstance(acc);accelService=acc;}
+    printf("marble-fb: accel kext=%x meta=%p service=%p init=%d attached=%d\n",(unsigned)load,meta,acc,inited,attached);
     if(acc && !attached)acc->release();
 }
 void native_legacy_display_late_probe(void);
