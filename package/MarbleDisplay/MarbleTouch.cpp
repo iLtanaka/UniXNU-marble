@@ -26,6 +26,8 @@ volatile int native_touch_xs[TOUCH_FINGERS_OUT], native_touch_ys[TOUCH_FINGERS_O
 volatile uint32_t native_marble_touch_stats[8];   // [0] stage, [1] error, [2] polls, [3] frames, [4] down events, [5] poll errors
 static void (*gTouchSink)(void *);
 static void *gTouchSinkContext;
+// NativeHidInput imports the buttons sink weakly; the static kernel link needs a definition. No marble buttons driver yet.
+void native_buttons_set_sink(void (*)(void *, uint32_t), void *) {}
 void native_touch_set_sink(void (*sink)(void *), void *context) {
     gTouchSinkContext = context;
     __atomic_store_n(&gTouchSink, sink, __ATOMIC_RELEASE);

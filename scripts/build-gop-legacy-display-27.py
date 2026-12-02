@@ -382,6 +382,128 @@ compile_cpp(keystore_source, OUT / 'KeyStoreProbe.o')
 # The GT9916 touch driver (HakiOS 0082 port): fills the ShengHidInput producer globals.
 touch_source = kit / 'MarbleDisplay/MarbleTouch.cpp'
 compile_cpp(touch_source, OUT / 'MarbleTouch.o')
+
+# Touch to backboardd: UniXNU ShengHidInput's NativeHidInput (an IOHIDDevice subclass) compiled against the pinned public IOHIDFamily
+# headers (the tree's refer/IOHIDFamily), so every IOHIDDevice virtual keeps its real name and pointer-authentication discriminator,
+# and linked against the original IOHIDDevice of this fileset (scripts/hid-device-24A446.json: the iPhone17,1 24A446 class, whose
+# 207 slot diversities equal sheng's iPadOS 27 file). Same steps as sheng's build-gop-legacy-display-27.py, without its keyboard.
+HID_OUT = OUT / 'hid'
+HID_OUT.mkdir(exist_ok=True)
+hid_refer = (ROOT / 'refer/IOHIDFamily').resolve()
+hid_include = HID_OUT / 'include'
+for source_dir, relative in ((hid_refer / 'IOHIDFamily', 'IOKit/hid'), (hid_refer / 'IOHIDSystem/IOKit/hidsystem', 'IOKit/hidsystem')):
+    destination = hid_include / relative
+    destination.mkdir(parents=True, exist_ok=True)
+    for path in sorted(source_dir.glob('*.h')):
+        shutil.copyfile(path, destination / path.name)
+sdk_kernel = Path(sdk) / 'System/Library/Frameworks/Kernel.framework/Versions/A/Headers'
+# Vendored unchanged from UniXNU/ShengHidInput at the components.toml pin 71a40e76 (BSD-2-Clause-Patent, NativeHidInput.LICENSE):
+# the component itself pulls ShengNovatekTouch and sheng's own build step.
+hid_feed = kit / 'MarbleDisplay/NativeHidInput.cpp'
+hid_cmd, args, i = [r['arguments'][0], '-I', str(hid_include), '-idirafter', str(sdk_kernel)], r['arguments'], 1
+while i < len(args):
+    value = args[i]
+    if value == r['file']:
+        hid_cmd.append(str(hid_feed))
+    elif value == '-o':
+        hid_cmd += ['-o', str(HID_OUT / 'NativeHidInput.o')]
+        i += 1
+    elif value in ('-MF', '-MT', '-MQ', '-MJ'):
+        i += 1
+    elif value in ('-MD', '-MMD', '-MP'):
+        pass
+    elif value == '-Xclang' and args[i + 1].startswith('-W'):
+        i += 1
+    elif not value.startswith('-W'):
+        hid_cmd.append(value)
+    i += 1
+hid_cmd += ['-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-Wno-c99-designator', '-Wno-reorder-init-list',
+            '-Wno-deprecated-enum-enum-conversion', '-Wno-unnecessary-virtual-specifier', '-mgeneral-regs-only',
+            '-I', str(ROOT / '.cache/xnu-work/osfmk'), '-DNATIVE_HID_SOURCE_API=1']
+(HID_OUT / 'NativeHidInput.command.json').write_text(json.dumps(hid_cmd, indent=2) + '\n')
+run(hid_cmd, cwd=r['directory'])
+hid_abi = json.loads(Path(__file__).resolve().with_name(f'hid-device-{BUILD}.json').read_text())
+require(hid_abi['kernelcache_sha256'] == abi['kernelcache_sha256'], 'HID and display fixtures describe the same kernelcache')
+hid_slide = int(hid_abi['collection_slide'], 16)
+hid_slots = [(int(t, 16), int(d, 16)) for t, d in hid_abi['slots']]
+hid_pure = {i for i, (t, _) in enumerate(hid_slots) if t == PURE_TARGET}
+
+
+def object_symbols(data):
+    commands = macho(data)['commands']
+    st = next(p for c, p, _ in commands if c == 2)
+    sy, count, strings, _ = struct.unpack_from('<4I', data, st + 8)
+    found = []
+    for i in range(count):
+        ix, kind, _, _, va = struct.unpack_from('<IBBHQ', data, sy + i * 16)
+        found.append((data[strings + ix:data.index(b'\0', strings + ix)].decode(), va, kind))
+    return found
+
+
+def object_vtable(data, found, name, count):
+    """[(symbol, signed word)] of the first count entries of vtable name (authenticated pointer relocations)."""
+    va = next(v for n, v, _ in found if n == name)
+    entries = {}
+    for segment in macho(data)['segments']:
+        for sec in segment['sections']:
+            if sec['va'] <= va < sec['va'] + sec['size']:
+                ro, rc = struct.unpack_from('<2I', data, sec['command_offset'] + 56)
+                for i in range(rc):
+                    offset, bits = struct.unpack_from('<2I', data, ro + i * 8)
+                    if bits >> 27 & 1 and bits >> 25 & 3 == 3 and bits >> 28 == 11:
+                        entries[sec['va'] + offset] = (found[bits & 0xffffff][0],
+                                                       struct.unpack_from('<Q', data, sec['fileoff'] + offset)[0])
+    return [entries.get(va + 16 + i * 8) for i in range(count)]
+
+
+hid_bindings = {n: int(v, 16) + hid_slide for n, v in hid_abi['bindings'].items()}
+by_diversity = {}
+for i, (_, d) in enumerate(hid_slots):
+    by_diversity.setdefault(d, []).append(i)
+hid_raw = (HID_OUT / 'NativeHidInput.o').read_bytes()
+hid_found = object_symbols(hid_raw)
+hid_vtables = [n for n, _, k in hid_found if n.startswith('__ZTV') and k != 1 and '9MetaClassE' not in n]
+slot_of = {}
+for vt_name in hid_vtables:
+    for i, entry in enumerate(object_vtable(hid_raw, hid_found, vt_name, len(hid_slots))):
+        if entry and '11IOHIDDevice' in entry[0]:
+            require(slot_of.setdefault(entry[0], i) == i, f'{entry[0]}: one slot in every owned vtable')
+for name in sorted({n for n, _, k in hid_found if k == 1 and ('11IOHIDDevice' in n)} - set(hid_bindings)):
+    if name in slot_of:
+        slot = slot_of[name]
+    else:
+        matches = by_diversity.get(discriminator(name[1:]), [])
+        require(len(matches) == 1, f'{name}: one original IOHIDDevice slot with its discriminator')
+        slot = matches[0]
+    require(slot not in hid_pure, f'{name}: not an abstract original slot')
+    hid_bindings[name] = hid_slots[slot][0] + hid_slide
+for vt_name in hid_vtables:
+    entries = object_vtable(hid_raw, hid_found, vt_name, len(hid_slots))
+    require(all(entries), f'{vt_name}: at least the {len(hid_slots)} IOHIDDevice entries')
+    for i, (name, word) in enumerate(entries):
+        require(word >> 63 and word >> 48 & 1 and word >> 49 & 3 == 0 and (word >> 32) & 0xffff == hid_slots[i][1],
+                f'{vt_name} slot {i} ({name}) signed with the original diversity {hid_slots[i][1]:#x}')
+        if '11IOHIDDevice' in name:
+            require(hid_bindings.get(name) == hid_slots[i][0] + hid_slide, f'{vt_name} slot {i} ({name}) is the original entry')
+HID_DATA = {'__ZN11IOHIDDevice10gMetaClassE', '__ZTV11IOHIDDevice'}
+hid_text, hid_addresses = '.text\n.p2align 2\n', ''
+for name, va in sorted(hid_bindings.items()):
+    if name in HID_DATA:
+        hid_addresses += f'.globl {name}\n.set {name}, {va:#x}\n'
+    else:
+        hid_addresses += f'.globl {name}.original\n.set {name}.original, {va:#x}\n'
+        hid_text += f'.globl {name}\n{name}:\n bti c\n b {name}.original\n'
+(OUT / 'hid-bindings.S').write_text(hid_text)
+(OUT / 'hid-addresses.S').write_text(hid_addresses)
+for stem in ('hid-bindings', 'hid-addresses'):
+    run(['xcrun', 'clang', '-target', TRIPLE, '-isysroot', sdk, '-c', OUT / (stem + '.S'), '-o', OUT / (stem + '.o')])
+hid_late = OUT / 'NativeHidInput.late.o'
+run([objcopy, '--remove-section=__DATA,__mod_init_func', '--globalize-symbol=__GLOBAL__sub_I_NativeHidInput.cpp',
+     HID_OUT / 'NativeHidInput.o', hid_late])
+hid_probe = kit / 'MarbleDisplay/HidInputProbe.cpp'
+compile_cpp(hid_probe, OUT / 'HidInputProbe.o')
+hid_objects = [hid_late, OUT / 'hid-bindings.o', OUT / 'hid-addresses.o', OUT / 'HidInputProbe.o']
+print(f'HID: {len(hid_bindings)} original IOHIDDevice bindings, vtables {hid_vtables} match the original diversities')
 print(run(['python3', ROOT / 'scripts/build-arm-driver.py', 'NativeKeyStoreEvents'], text=True), end='')
 keyevents = ROOT / 'build/apple-key-store-state'
 keyevents_late = keyevents / 'NativeKeyStoreEvents.late.o'
@@ -407,15 +529,15 @@ def move_const(path):
     print(f'{path.name}: {moved:#x} bytes of __DATA,__const moved to __DATA,__vtconst')
 
 
-for obj in (late, OUT / 'LegacyDisplayProbe.o', OUT / 'LegacyDisplaySupport27.o', OUT / 'KeyStoreProbe.o', keyevents_late, OUT / 'MarbleTouch.o'):
+for obj in (late, OUT / 'LegacyDisplayProbe.o', OUT / 'LegacyDisplaySupport27.o', OUT / 'KeyStoreProbe.o', keyevents_late, OUT / 'MarbleTouch.o', hid_late, OUT / 'HidInputProbe.o'):
     move_const(obj)
 archive = OUT / 'libNativeLegacyDisplay.late.a'
 archive.unlink(missing_ok=True)
 run(['xcrun', 'ar', 'rcs', archive, late, OUT / 'original-bindings.o', OUT / 'original-addresses.o',
-     OUT / 'LegacyDisplayProbe.o', OUT / 'LegacyDisplaySupport27.o', OUT / 'KeyStoreProbe.o', keyevents_late, OUT / 'MarbleTouch.o'])
+     OUT / 'LegacyDisplayProbe.o', OUT / 'LegacyDisplaySupport27.o', OUT / 'KeyStoreProbe.o', keyevents_late, OUT / 'MarbleTouch.o', *hid_objects])
 sources = [ROOT / 'drivers/GopFramebuffer/NativeLegacyDisplay.cpp', ROOT / 'drivers/GopFramebuffer/NativeLegacyRequest.h',
            ROOT / 'drivers/GopFramebuffer/NativeGOPWire.h', ROOT / 'drivers/GopFramebuffer/NativeHalfCodes.h',
-           source, ABI_PATH, keystore_source, touch_source, ROOT / 'drivers/AppleKeyStoreState/NativeKeyStoreEvents.cpp']
+           source, ABI_PATH, keystore_source, touch_source, hid_probe, hid_feed, ROOT / 'drivers/AppleKeyStoreState/NativeKeyStoreEvents.cpp']
 
 
 def source_name(path):
