@@ -334,6 +334,9 @@ static void zero32 (void *start, size_t length)
 // additionally requires VA64=1 for inputs above 32 bits even with SCTLR.M=0. Storage DMA
 // path only; this is physical pass-through, not a page-table or Adreno 4 KiB qualification.
 extern "C" volatile uint32_t native_ufs_extra_stream;
+extern "C" volatile uint32_t native_touch_dma_stream;
+extern "C" uint8_t *native_touch_dma_va;
+extern "C" volatile uint64_t native_touch_dma_pa;
 extern "C" uint8_t *native_ufs_extra_va;
 extern "C" volatile uint32_t native_ufs_extra_uncached;
 extern "C" volatile uint32_t native_ufs_extra_iova, native_ufs_extra_bytes;
@@ -1434,6 +1437,29 @@ static bool hostBringUp (const char **why)
     }
     native_ufs_extra_stream = 0x80000000U | extraReport[0];
   }
+  // The touch controller's SPI engine (QUP wrap0 SE4, mainline `iommus = <&apps_smmu 0x5a3 0x0>` on qupv3_id_0) only has SE-DMA on marble (FIFO
+  // disabled). Under this UEFI the stream is not mapped: the first SE-DMA transfer from a kernel page reset the phone (display boot 14, 2026-12-02).
+  // marble-touch-smmu=1 gives it a physical pass-through stream here, at the same moment and with the same code as the WiFi one, plus one
+  // contiguous DMA page that MarbleTouch then uses. Only this stream is written; the storage stream stays on the firmware mapping unless the
+  // takeover flag is also set.
+  uint32_t touchSmmu = 0;
+  PE_parse_boot_argn ("marble-touch-smmu", &touchSmmu, sizeof (touchSmmu));
+  if (touchSmmu == 1) {
+    static OSSharedPtr<IOMemoryMap> touchMap;
+    IOBufferMemoryDescriptor *page = IOBufferMemoryDescriptor::inTaskWithPhysicalMask (kernel_task,
+      (IOOptionBits) kIODirectionInOut | (IOOptionBits) kIOMemoryPhysicallyContiguous, PAGE_SIZE, 0xffffff000ULL);
+    uint64_t pa = page ? page->getPhysicalSegment (0, nullptr, kIOMemoryMapperNone) : 0;
+    if (pa) {
+      uint32_t touchReport[3] = { 0, 0, 0 };
+      smmuBypassStream (0x5a3, touchMap, touchReport, pa, PAGE_SIZE);
+      native_touch_dma_va = static_cast<uint8_t *> (page->getBytesNoCopy ());
+      native_touch_dma_pa = pa;
+      native_touch_dma_stream = 0x80000000U | touchReport[0];
+      IOLog ("marble-touch: smmu stream 0x5a3 slot|bank=%#x cbar=%#x sctlr=%#x dma=%#llx\n", touchReport[0], touchReport[1], touchReport[2], pa);
+    } else {
+      IOLog ("marble-touch: smmu dma page allocation failed\n");
+    }
+  }
   // The display's streams (dpu=2 or more, or dpu-scanout), read here for the same reason: what the boot loader left for 0x1c00 and 0x1c02 (`iommus =
   // <&apps_smmu 0x1c00 0x2>`), the first step of letting the display fetch the compositor's pages. Nothing is written.
   uint32_t dpu = 0, scanout = 0;
@@ -1720,6 +1746,10 @@ extern "C" int native_ufs_store_sync (void)
 // ---- Read-only access to other partitions, by GPT name ------------------------------------------------------------
 // The firmware the board's own boot stages left on the modem partition is read from there (the audio DSP's images), so it never has to be
 // part of the boot image. Nothing here writes: only reads of 4096-byte blocks of the LUN the name was found on.
+// The touch SPI engine's pass-through stream (marble-touch-smmu=1): slot | bank << 16 with bit 31 once set up, and its DMA page.
+extern "C" volatile uint32_t native_touch_dma_stream = 0;
+extern "C" uint8_t *native_touch_dma_va = nullptr;
+extern "C" volatile uint64_t native_touch_dma_pa = 0;
 // The stream-match slot | context bank << 16 of the extra pass-through stream, bit 31 set once it exists (0: not requested).
 extern "C" volatile uint32_t native_ufs_extra_stream = 0;
 // The endpoint's DMA buffer: physically contiguous, seen by the endpoint at native_ufs_extra_iova (it only addresses 32 bits).

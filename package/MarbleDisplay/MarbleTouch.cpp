@@ -20,6 +20,10 @@ extern "C" void native_marble_touch_start(void);
 // ShengHidInput producer interface (NativeHidInput.cpp): coordinates in the touch core's axis maxima, x 0..30480, y 0..20320,
 // each normalized there to 0..32767; seq is odd while the arrays change.
 #define TOUCH_FINGERS_OUT 12
+extern "C" volatile uint32_t native_touch_dma_stream;
+extern "C" uint8_t *native_touch_dma_va;
+extern "C" volatile uint64_t native_touch_dma_pa;
+
 extern "C" {
 volatile uint32_t native_touch_seq, native_touch_count, native_touch_hid_reports;
 volatile int native_touch_xs[TOUCH_FINGERS_OUT], native_touch_ys[TOUCH_FINGERS_OUT], native_touch_ids[TOUCH_FINGERS_OUT];
@@ -466,26 +470,31 @@ void touchThread(void *, wait_result_t) {
     mt.rsc = ml_io_map(kRscPa, 0x4000);
     mt.db = ml_io_map(kCmdDbPa, 0x20000);
     if (!mt.gcc || !mt.tlmm || !mt.se || !mt.rsc || !mt.db) {fail(1, 0, "MMIO mapping"); return;}
-    // One physically contiguous page below 4 GiB for the SE-DMA buffers (tx at +0, rx at +128).
-    gDmaBuffer = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(kernel_task,
-        (IOOptionBits)kIODirectionInOut | (IOOptionBits)kIOMemoryPhysicallyContiguous, PAGE_SIZE, 0xfffff000ULL);
-    if (!gDmaBuffer) {fail(2, 0, "DMA memory"); return;}
-    mt.dma = (uint8_t *)gDmaBuffer->getBytesNoCopy();
-    mt.dmaPa = gDmaBuffer->getPhysicalSegment(0, nullptr, kIOMemoryMapperNone);
-    if (!mt.dma || !mt.dmaPa) {fail(2, 1, "DMA address"); return;}
+    // SE-DMA goes through apps-SMMU stream 0x5a3, which this UEFI leaves unmapped: a DMA from an ordinary kernel page resets the phone.
+    // NativeUfs sets up a pass-through for it and hands over its DMA page (marble-touch-smmu=1); without that, stop before any DMA.
+    if (!(native_touch_dma_stream & 0x80000000u) || !native_touch_dma_va || !native_touch_dma_pa) {
+        fail(2, 2, "no SMMU stream for SE4 DMA (boot with marble-touch-smmu=1)"); return;
+    }
+    mt.dma = native_touch_dma_va;
+    mt.dmaPa = native_touch_dma_pa;
+    printf("marble-touch: dma stream=%#x\n", native_touch_dma_stream);
     bzero(mt.dma, PAGE_SIZE);
     native_marble_touch_stats[0] = 2;
     if (!se4Clock()) {fail(3, 0, "SE4 clock"); return;}
     spiPins();
     printf("marble-touch: se4 fw=%#x ifdis=%#x dma_pa=%#llx\n", rd(mt.se, GENI_FW_REV_RO), rd(mt.se, GENI_IF_DISABLE_RO),
         (unsigned long long)mt.dmaPa);
+    IOSleep(300);     // let the USB log drain: a reset loses the last ~30 ms of lines
     native_marble_touch_stats[0] = 3;
     int r = power();
     if (r) {fail(4, r, "power-up (0x1xx vddio ldoc2, 0x2xx avdd ldoc9)"); return;}
+    printf("marble-touch: rails on, reset released\n");
+    IOSleep(300);
     native_marble_touch_stats[0] = 4;
     r = spiInit(4);   // 19.2 MHz / 4 = 4.8 MHz
     if (r) {fail(5, r, "SPI init"); return;}
-    IOSleep(120);     // dev-confirm window plus firmware boot
+    printf("marble-touch: spi init ok, first DMA next\n");
+    IOSleep(300);     // dev-confirm window plus firmware boot (and log drain)
     uint32_t why = 0, taddr = touchAddr(&why);
     printf("marble-touch: touch_data_addr=%#x why=%#x\n", taddr, why);
     if (!taddr) {
