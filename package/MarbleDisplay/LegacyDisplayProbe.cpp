@@ -625,11 +625,13 @@ static void publishAccelerator(IOService *provider) {
 }
 void native_legacy_display_late_probe(void);
 extern "C" void native_keystore_probe(void);   // KeyStoreProbe.cpp: AppleKeyStoreState (offline-key-events=1, aks=1)
+extern "C" void native_marble_touch_start(void);   // MarbleTouch.cpp: GT9916 over SPI4 (marble-touch=1)
 // The late probe runs at the end of bsd_autoconf (offline-legacy-start.patch): the IOSurface service exists by then, so the
 // display object allocated by the early probe (offline-legacy-register=1) can be attached to its firmware framebuffer nub and
 // started. No other board service is started from here in this stage.
 void native_legacy_display_late_probe(void) {
     native_keystore_probe();
+    native_marble_touch_start();
     IOService *display=pendingLegacyDisplay;if(!display){native_legacy_display_checkpoint();return;}pendingLegacyDisplay=nullptr;
     native_legacy_surface_status=OSKextLoadKextWithIdentifier("com.apple.iokit.IOSurface");
     // The IOSurface root service: iOS and iPadOS name it IOCoreSurfaceRoot; macOS leaves it unnamed, so its name is its class,

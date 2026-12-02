@@ -379,6 +379,9 @@ compile_cpp(support, OUT / 'LegacyDisplaySupport27.o')
 # without it liveactivitiesd traps (force unwrap) and SpringBoard waits on it. Same deferred initializer as sheng.
 keystore_source = kit / 'MarbleDisplay/KeyStoreProbe.cpp'
 compile_cpp(keystore_source, OUT / 'KeyStoreProbe.o')
+# The GT9916 touch driver (HakiOS 0082 port): fills the ShengHidInput producer globals.
+touch_source = kit / 'MarbleDisplay/MarbleTouch.cpp'
+compile_cpp(touch_source, OUT / 'MarbleTouch.o')
 print(run(['python3', ROOT / 'scripts/build-arm-driver.py', 'NativeKeyStoreEvents'], text=True), end='')
 keyevents = ROOT / 'build/apple-key-store-state'
 keyevents_late = keyevents / 'NativeKeyStoreEvents.late.o'
@@ -404,15 +407,15 @@ def move_const(path):
     print(f'{path.name}: {moved:#x} bytes of __DATA,__const moved to __DATA,__vtconst')
 
 
-for obj in (late, OUT / 'LegacyDisplayProbe.o', OUT / 'LegacyDisplaySupport27.o', OUT / 'KeyStoreProbe.o', keyevents_late):
+for obj in (late, OUT / 'LegacyDisplayProbe.o', OUT / 'LegacyDisplaySupport27.o', OUT / 'KeyStoreProbe.o', keyevents_late, OUT / 'MarbleTouch.o'):
     move_const(obj)
 archive = OUT / 'libNativeLegacyDisplay.late.a'
 archive.unlink(missing_ok=True)
 run(['xcrun', 'ar', 'rcs', archive, late, OUT / 'original-bindings.o', OUT / 'original-addresses.o',
-     OUT / 'LegacyDisplayProbe.o', OUT / 'LegacyDisplaySupport27.o', OUT / 'KeyStoreProbe.o', keyevents_late])
+     OUT / 'LegacyDisplayProbe.o', OUT / 'LegacyDisplaySupport27.o', OUT / 'KeyStoreProbe.o', keyevents_late, OUT / 'MarbleTouch.o'])
 sources = [ROOT / 'drivers/GopFramebuffer/NativeLegacyDisplay.cpp', ROOT / 'drivers/GopFramebuffer/NativeLegacyRequest.h',
            ROOT / 'drivers/GopFramebuffer/NativeGOPWire.h', ROOT / 'drivers/GopFramebuffer/NativeHalfCodes.h',
-           source, ABI_PATH, keystore_source, ROOT / 'drivers/AppleKeyStoreState/NativeKeyStoreEvents.cpp']
+           source, ABI_PATH, keystore_source, touch_source, ROOT / 'drivers/AppleKeyStoreState/NativeKeyStoreEvents.cpp']
 
 
 def source_name(path):
